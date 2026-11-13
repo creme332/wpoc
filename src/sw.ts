@@ -10,15 +10,16 @@ interface FetchEv extends SWEvent {
 interface Scope {
   addEventListener(type: 'install' | 'activate', l: (e: SWEvent) => void): void;
   addEventListener(type: 'fetch', l: (e: FetchEv) => void): void;
+  addEventListener(type: 'message', l: (e: { data: unknown }) => void): void;
   skipWaiting(): Promise<void>;
   clients: { claim(): Promise<void> };
 }
 const sw = self as unknown as Scope;
 const CACHE = `workout-${__BUILD__}`;
-const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon.svg'];
+const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 sw.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => sw.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
 });
 sw.addEventListener('activate', (e) => {
   e.waitUntil(
@@ -31,4 +32,8 @@ sw.addEventListener('activate', (e) => {
 sw.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   e.respondWith(caches.match(e.request).then((hit) => hit ?? fetch(e.request)));
+});
+// A new version waits until the page asks for it, so an update never swaps code under a running workout.
+sw.addEventListener('message', (e) => {
+  if (e.data === 'skipWaiting') void sw.skipWaiting();
 });

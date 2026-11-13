@@ -7,6 +7,7 @@ export interface Draft {
   reps: number;
   dur: number;
   warmup: boolean;
+  note?: string;
   editingSetId?: string;
 }
 

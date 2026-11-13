@@ -93,3 +93,25 @@ export interface MetaRecord {
   key: string;
   value: unknown;
 }
+
+export interface Stores {
+  exercises: Exercise[];
+  routines: Routine[];
+  routineExercises: RoutineExercise[];
+  workouts: Workout[];
+  workoutExercises: WorkoutExercise[];
+  sets: SetRecord[];
+  bodyweight: BodyweightEntry[];
+  meta: MetaRecord[];
+}
+export type StoreName = keyof Stores;
+export const STORE_NAMES: StoreName[] = [
+  'exercises',
+  'routines',
+  'routineExercises',
+  'workouts',
+  'workoutExercises',
+  'sets',
+  'bodyweight',
+  'meta',
+];

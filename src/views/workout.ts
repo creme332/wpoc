@@ -1,8 +1,12 @@
 import * as db from '../db.ts';
 import { byId, h, mount, snack } from '../dom.ts';
-import { type Draft, fmtPrescription, fmtSet, fmtDate, suggestDraft } from '../logic.ts';
+import { type Draft, fmtDate, fmtPrescription, fmtSet, suggestDraft } from '../logic.ts';
+import { setNavVisible } from '../nav.ts';
+import { type Pr, sessionPrs } from '../pr.ts';
 import { cancelRest, endRest, startRest } from '../rest.ts';
 import { newExercise } from '../seed.ts';
+import { exerciseSessions, live } from '../sessions.ts';
+import { volumeKg } from '../stats.ts';
 import type { Exercise, Id, LoadMode, SetRecord, Workout, WorkoutExercise } from '../types.ts';
 import { fmtClock, fmtNum, roundKg, stepFor } from '../units.ts';
 
@@ -20,9 +24,10 @@ interface Model {
   workout: Workout;
   routineName: string;
   cards: Card[];
+  /** viewing a backup: nothing may be written */
+  ro: boolean;
 }
 
-const live = <T extends { deletedAt?: number }>(xs: T[]): T[] => xs.filter((x) => x.deletedAt === undefined);
 const bySet = (a: SetRecord, b: SetRecord): number => a.order - b.order || a.completedAt - b.completedAt;
 
 const state = {
@@ -36,6 +41,17 @@ const state = {
 
 const app = (): HTMLElement => byId('app');
 
+/** One-time hints. Storage can be unavailable (private mode), in which case the hint just shows again. */
+function tipSeen(name: string): boolean {
+  try {
+    if (localStorage.getItem(`tip:${name}`)) return true;
+    localStorage.setItem(`tip:${name}`, '1');
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 async function acquireLock(): Promise<void> {
   try {
     state.lock = (await navigator.wakeLock?.request('screen')) ?? null;
@@ -48,30 +64,19 @@ function releaseLock(): void {
   state.lock = null;
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && state.id && state.clock !== undefined) void acquireLock();
+  if (document.visibilityState === 'visible' && state.clock !== undefined) void acquireLock();
 });
 
-async function previousSessions(exerciseId: Id, excludeWorkoutId: Id, n = 3): Promise<PrevSession[]> {
+async function previousSessions(exerciseId: Id, excludeId: Id, before: number): Promise<PrevSession[]> {
   const cached = state.prevCache.get(exerciseId);
   if (cached) return cached;
-  const wes = live(await db.getByIndex('workoutExercises', 'exerciseId', exerciseId)).filter(
-    (we) => we.workoutId !== excludeWorkoutId,
-  );
-  const items: { w: Workout; we: WorkoutExercise }[] = [];
-  for (const we of wes) {
-    const w = await db.get('workouts', we.workoutId);
-    if (w && w.deletedAt === undefined && w.status === 'completed') items.push({ w, we });
-  }
-  items.sort((a, b) => b.w.startedAt - a.w.startedAt);
-  const out: PrevSession[] = [];
-  for (const { w, we } of items.slice(0, n)) {
-    const sets = live(await db.getByIndex('sets', 'workoutExerciseId', we.id))
-      .filter((s) => s.setType !== 'warmup')
-      .sort(bySet);
-    out.push({ startedAt: w.startedAt, sets });
-  }
-  state.prevCache.set(exerciseId, out);
-  return out;
+  const sessions = (await exerciseSessions(exerciseId, excludeId))
+    .filter((s) => s.startedAt < before)
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, 3)
+    .map((s) => ({ startedAt: s.startedAt, sets: s.sets.filter((x) => x.setType !== 'warmup').sort(bySet) }));
+  state.prevCache.set(exerciseId, sessions);
+  return sessions;
 }
 
 async function loadModel(): Promise<Model> {
@@ -85,22 +90,16 @@ async function loadModel(): Promise<Model> {
     const ex = exMap.get(we.exerciseId);
     if (!ex) continue;
     const sets = live(await db.getByIndex('sets', 'workoutExerciseId', we.id)).sort(bySet);
-    cards.push({ we, ex, sets, prev: await previousSessions(we.exerciseId, state.id) });
+    cards.push({ we, ex, sets, prev: await previousSessions(we.exerciseId, state.id, workout.startedAt) });
   }
-  return { workout, routineName: routine?.name ?? 'Workout', cards };
+  return { workout, routineName: routine?.name ?? 'Workout', cards, ro: db.inViewer() };
 }
 
 async function refresh(): Promise<void> {
   render(await loadModel());
 }
 
-function stepper(
-  label: string,
-  get: () => number,
-  set: (n: number) => void,
-  step: number,
-  unit: string,
-): HTMLElement {
+function stepper(label: string, get: () => number, set: (n: number) => void, step: number, unit: string): HTMLElement {
   const input = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: fmtNum(get()), 'aria-label': label });
   const apply = (n: number): void => {
     const v = Math.max(0, Number(n.toFixed(2)));
@@ -113,9 +112,7 @@ function stepper(
     else input.value = fmtNum(get());
   });
   input.addEventListener('focus', () => input.select());
-  return h(
-    'div',
-    { class: 'stepper' },
+  return h('div', { class: 'stepper' },
     h('span', { class: 'lbl' }, `${label}${unit ? ` (${unit})` : ''}`),
     h('div', { class: 'stepper-row' },
       h('button', { type: 'button', class: 'step', 'aria-label': `Decrease ${label}`, onclick: () => apply(get() - step) }, '−'),
@@ -134,27 +131,35 @@ function draftFor(c: Card): Draft {
   return d;
 }
 
-async function logSet(c: Card, d: Draft): Promise<void> {
+/** Superset partner rule: no rest between members, rest after the last one in the group. */
+function skipsRest(m: Model, c: Card): boolean {
+  const g = c.we.supersetGroup;
+  if (!g) return false;
+  const i = m.cards.findIndex((x) => x.we.id === c.we.id);
+  return m.cards[i + 1]?.we.supersetGroup === g;
+}
+
+async function logSet(m: Model, c: Card, d: Draft): Promise<void> {
   const { ex, we } = c;
   const sign = ex.loadMode === 'assisted' ? -1 : 1;
-  const load = ex.tracks.load ? sign * roundKg(d.load) : 0;
   const base = {
-    externalLoadKg: load,
+    externalLoadKg: ex.tracks.load ? sign * roundKg(d.load) : 0,
     setType: d.warmup ? ('warmup' as const) : ('working' as const),
     ...(ex.tracks.reps ? { reps: d.reps } : {}),
     ...(ex.tracks.duration ? { durationSeconds: d.dur } : {}),
+    ...(d.note ? { note: d.note } : {}),
   };
   if (d.editingSetId) {
     const existing = c.sets.find((s) => s.id === d.editingSetId);
     if (existing) {
-      const { reps: _r, durationSeconds: _d, ...rest } = existing;
+      const { reps: _r, durationSeconds: _d, note: _n, ...rest } = existing;
       await db.put('sets', db.touch({ ...rest, ...base }));
     }
     state.drafts.delete(we.id);
     return refresh();
   }
   const now = Date.now();
-  const rest = we.targetRestSeconds;
+  const rest = m.workout.status === 'in_progress' && !skipsRest(m, c) ? we.targetRestSeconds : undefined;
   const set: SetRecord = {
     id: db.uuid(),
     updatedAt: now,
@@ -204,16 +209,50 @@ async function removeExercise(we: WorkoutExercise): Promise<void> {
   await refresh();
 }
 
+/** Link this exercise with the next one as a superset, or unlink if already linked. */
+async function toggleSuperset(m: Model, index: number): Promise<void> {
+  const a = m.cards[index]?.we;
+  const b = m.cards[index + 1]?.we;
+  if (!a || !b) return snack('Move an exercise below this one to link a superset');
+  const { supersetGroup: _a, ...aRest } = a;
+  const { supersetGroup: _b, ...bRest } = b;
+  if (a.supersetGroup && a.supersetGroup === b.supersetGroup) {
+    const stillLinked = m.cards.filter((c) => c.we.supersetGroup === a.supersetGroup).length > 2;
+    await db.putMany([
+      { store: 'workoutExercises', value: db.touch(aRest) },
+      ...(stillLinked ? [] : [{ store: 'workoutExercises' as const, value: db.touch(bRest) }]),
+    ]);
+    snack('Superset unlinked');
+  } else {
+    const used = new Set(m.cards.map((c) => c.we.supersetGroup));
+    const group = a.supersetGroup ?? b.supersetGroup ?? 'ABCDEFGH'.split('').find((g) => !used.has(g)) ?? 'A';
+    await db.putMany([
+      { store: 'workoutExercises', value: db.touch({ ...a, supersetGroup: group }) },
+      { store: 'workoutExercises', value: db.touch({ ...b, supersetGroup: group }) },
+    ]);
+    snack(`Superset ${group}: ${a.exerciseName} + ${b.exerciseName}. No rest between them.`);
+  }
+  await refresh();
+}
+
+/** Icon button with an accessible name plus a hover/focus tooltip (title for mouse, data-tip for the CSS tooltip). */
+function iconBtn(label: string, glyph: string, onclick: () => void, pressed?: boolean): HTMLElement {
+  return h('button', {
+    type: 'button', class: 'icon tip', 'aria-label': label, title: label, 'data-tip': label,
+    'aria-pressed': pressed === undefined ? null : String(pressed), onclick,
+  }, glyph);
+}
+
 function renderCard(m: Model, c: Card, index: number): HTMLElement {
   const { ex, we } = c;
+  const ro = m.ro;
   const d = draftFor(c);
-  const step = stepFor(ex);
   const editing = d.editingSetId !== undefined;
   const editingIndex = c.sets.findIndex((s) => s.id === d.editingSetId);
 
   const steppers: HTMLElement[] = [];
   if (ex.tracks.load && ex.loadMode !== 'none') {
-    steppers.push(stepper(ex.loadMode === 'assisted' ? 'Assistance' : 'Added load', () => d.load, (n) => (d.load = n), step, 'kg'));
+    steppers.push(stepper(ex.loadMode === 'assisted' ? 'Assistance' : 'Added load', () => d.load, (n) => (d.load = n), stepFor(ex), 'kg'));
   }
   if (ex.tracks.reps) steppers.push(stepper('Reps', () => d.reps, (n) => (d.reps = n), 1, ''));
   if (ex.tracks.duration) steppers.push(stepper('Time', () => d.dur, (n) => (d.dur = n), 5, 's'));
@@ -228,24 +267,36 @@ function renderCard(m: Model, c: Card, index: number): HTMLElement {
     },
   }, 'Warm-up');
 
-  return h('section', { class: 'card' },
+  const noteInput = h('input', { type: 'text', maxlength: '200', placeholder: 'Set note', 'aria-label': 'Set note', value: d.note ?? '' });
+  noteInput.addEventListener('input', () => (d.note = noteInput.value));
+
+  const exNotes = h('textarea', { maxlength: '2000', rows: '2', 'aria-label': `Notes for ${we.exerciseName}`, disabled: ro }, we.notes);
+  exNotes.addEventListener('change', () => void db.put('workoutExercises', db.touch({ ...we, notes: exNotes.value.trim() })));
+
+  const group = we.supersetGroup;
+  const linkedNext = group !== undefined && m.cards[index + 1]?.we.supersetGroup === group;
+
+  return h('section', { class: group ? 'card ss' : 'card' },
     h('div', { class: 'card-head' },
       h('div', null,
-        h('h2', null, we.exerciseName),
+        h('h2', null, we.exerciseName, group ? h('span', { class: 'badge' }, `Superset ${group}`) : null),
         h('p', { class: 'sub' }, fmtPrescription(we, ex) || 'No prescription'),
       ),
-      h('div', { class: 'row-actions' },
-        h('button', { type: 'button', class: 'icon', 'aria-label': 'Move up', onclick: () => void move(m, index, -1) }, '↑'),
-        h('button', { type: 'button', class: 'icon', 'aria-label': 'Move down', onclick: () => void move(m, index, 1) }, '↓'),
-        h('button', { type: 'button', class: 'icon', 'aria-label': `Remove ${we.exerciseName}`, onclick: () => void removeExercise(we) }, '✕'),
+      ro ? null : h('div', { class: 'row-actions' },
+        iconBtn(linkedNext ? 'Unlink superset' : 'Superset with the exercise below', '⛓', () => void toggleSuperset(m, index), linkedNext),
+        iconBtn('Move up', '↑', () => void move(m, index, -1)),
+        iconBtn('Move down', '↓', () => void move(m, index, 1)),
+        iconBtn(`Remove ${we.exerciseName}`, '✕', () => void removeExercise(we)),
       ),
     ),
     c.prev.length
       ? h('ul', { class: 'prev' }, c.prev.map((p) =>
           h('li', null, h('b', null, fmtDate(p.startedAt)), ' ', p.sets.map((s) => fmtSet(ex, s)).join(' · ') || 'no sets')))
       : h('p', { class: 'sub' }, 'No previous sessions'),
-    h('ol', { class: 'sets' }, c.sets.map((s, i) =>
-      h('li', { class: s.id === d.editingSetId ? 'set editing' : 'set' },
+    h('ol', { class: 'sets' }, c.sets.map((s, i) => {
+      const text = [`${i + 1}. ${fmtSet(ex, s)}`, s.setType === 'warmup' ? h('em', null, ' warm-up') : null, s.note ? h('span', { class: 'sub' }, ` · ${s.note}`) : null];
+      if (ro) return h('li', { class: 'set' }, h('span', { class: 'set-main' }, text));
+      return h('li', { class: s.id === d.editingSetId ? 'set editing' : 'set' },
         h('button', {
           type: 'button',
           class: 'set-main',
@@ -255,46 +306,75 @@ function renderCard(m: Model, c: Card, index: number): HTMLElement {
               reps: s.reps ?? 0,
               dur: s.durationSeconds ?? 0,
               warmup: s.setType === 'warmup',
+              note: s.note ?? '',
               editingSetId: s.id,
             });
             void refresh();
           },
-        }, `${i + 1}. ${fmtSet(ex, s)}`, s.setType === 'warmup' ? h('em', null, ' warm-up') : null),
+        }, text),
         h('button', { type: 'button', class: 'icon', 'aria-label': `Delete set ${i + 1}`, onclick: () => void deleteSet(s) }, '✕'),
-      ))),
-    h('div', { class: 'draft' },
-      h('div', { class: 'steppers' }, steppers),
-      h('div', { class: 'draft-actions' },
-        warmBtn,
-        editing
-          ? h('button', { type: 'button', class: 'chip', onclick: () => { state.drafts.delete(we.id); void refresh(); } }, 'Cancel')
-          : null,
+      );
+    })),
+    ro ? (we.notes ? h('p', { class: 'sub' }, we.notes) : null) : [
+      h('details', { class: 'note' }, h('summary', null, we.notes ? 'Exercise notes •' : 'Exercise notes'), exNotes),
+      h('div', { class: 'draft' },
+        h('div', { class: 'steppers' }, steppers),
+        h('details', { class: 'note' }, h('summary', null, 'Set note'), noteInput),
+        h('div', { class: 'draft-actions' },
+          warmBtn,
+          editing ? h('button', { type: 'button', class: 'chip', onclick: () => { state.drafts.delete(we.id); void refresh(); } }, 'Cancel') : null,
+        ),
+        h('button', { type: 'button', class: 'done', onclick: () => void logSet(m, c, d) },
+          editing ? `Update set ${editingIndex + 1}` : `Done · set ${c.sets.length + 1}`),
       ),
-      h('button', { type: 'button', class: 'done', onclick: () => void logSet(c, d) },
-        editing ? `Update set ${editingIndex + 1}` : `Done · set ${c.sets.length + 1}`),
-    ),
+    ],
+  );
+}
+
+function sessionCard(m: Model): HTMLElement {
+  const w = m.workout;
+  const bw = h('input', { type: 'number', inputmode: 'decimal', step: '0.1', min: '20', value: fmtNum(w.bodyweightKg), 'aria-label': 'Bodyweight this session (kg)' });
+  bw.addEventListener('change', () => {
+    const v = parseFloat(bw.value);
+    if (!Number.isFinite(v) || v < 20 || v > 500) return void (bw.value = fmtNum(w.bodyweightKg));
+    void db.put('workouts', db.touch({ ...w, bodyweightKg: roundKg(v) })).then(() => snack('Bodyweight updated for this session'));
+  });
+  const notes = h('textarea', { maxlength: '5000', rows: '3', 'aria-label': 'Workout notes', placeholder: 'Workout notes' }, w.notes);
+  notes.addEventListener('change', () => void db.put('workouts', db.touch({ ...w, notes: notes.value.trim() })));
+  return h('section', { class: 'card' },
+    h('label', null, 'Bodyweight this session (kg) ', bw),
+    notes,
   );
 }
 
 function render(m: Model): void {
   const y = window.scrollY;
+  const w = m.workout;
+  const running = w.status === 'in_progress';
   const elapsed = h('span', { class: 'elapsed' });
   const tick = (): void => {
-    elapsed.textContent = fmtClock((Date.now() - m.workout.startedAt) / 1000);
+    elapsed.textContent = running ? fmtClock((Date.now() - w.startedAt) / 1000) : `${fmtDate(w.startedAt)} · ${w.status.replace('_', ' ')}`;
   };
   tick();
   clearInterval(state.clock);
-  state.clock = window.setInterval(tick, 1000);
+  state.clock = running ? window.setInterval(tick, 1000) : undefined;
 
   mount(app(),
     h('header', { class: 'bar' },
-      h('button', { type: 'button', class: 'icon', 'aria-label': 'Back to home', onclick: () => leave() }, '‹'),
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'Back', onclick: () => leave() }, '‹'),
       h('div', { class: 'bar-title' }, h('strong', null, m.routineName), elapsed),
-      h('button', { type: 'button', class: 'primary small', onclick: () => void finish(m) }, 'Finish'),
+      running && !m.ro
+        ? h('button', { type: 'button', class: 'primary small', onclick: () => void finish(m) }, 'Finish')
+        : h('button', { type: 'button', class: 'secondary small', onclick: () => void showSummary(m) }, 'Summary'),
     ),
     m.cards.map((c, i) => renderCard(m, c, i)),
-    h('button', { type: 'button', class: 'secondary block', onclick: () => void showPicker(m) }, '+ Add exercise'),
-    h('button', { type: 'button', class: 'link', onclick: () => void discard() }, 'Discard workout'),
+    m.ro ? (w.notes ? h('p', { class: 'card' }, w.notes) : null) : [
+      h('button', { type: 'button', class: 'secondary block', onclick: () => void showPicker(m) }, '+ Add exercise'),
+      sessionCard(m),
+      running
+        ? h('button', { type: 'button', class: 'link', onclick: () => void discard() }, 'Discard workout')
+        : h('button', { type: 'button', class: 'link', onclick: () => void deleteWorkout() }, 'Delete workout'),
+    ],
   );
   window.scrollTo(0, y);
 }
@@ -314,15 +394,41 @@ async function finish(m: Model): Promise<void> {
   clearInterval(state.clock);
   state.clock = undefined;
   releaseLock();
+  await showSummary({ ...m, workout: done });
+}
+
+export async function showSummary(m: Model): Promise<void> {
+  const w = m.workout;
+  const prs = new Map<Id, Pr[]>();
+  let volume = 0;
+  for (const c of m.cards) {
+    if (c.sets.length === 0) continue;
+    const prior = (await exerciseSessions(c.ex.id, w.id)).filter((s) => s.startedAt < w.startedAt);
+    prs.set(c.we.id, sessionPrs(c.ex, prior, { workoutId: w.id, startedAt: w.startedAt, bodyweightKg: w.bodyweightKg, sets: c.sets }));
+    volume += volumeKg(c.ex, w.bodyweightKg, c.sets);
+  }
   const working = m.cards.reduce((n, c) => n + c.sets.filter((s) => s.setType !== 'warmup').length, 0);
+  const seconds = ((w.completedAt ?? Date.now()) - w.startedAt) / 1000;
+  const allPrs = [...prs.values()].flat();
   mount(app(),
-    h('section', { class: 'card summary' },
-      h('h2', null, 'Workout complete'),
-      h('p', null, `${working} working sets · ${fmtClock(((done.completedAt ?? Date.now()) - done.startedAt) / 1000)}`),
-      h('ul', null, m.cards.filter((c) => c.sets.length).map((c) =>
-        h('li', null, h('b', null, c.we.exerciseName), ': ', c.sets.map((s) => fmtSet(c.ex, s)).join(' · ')))),
-      h('button', { type: 'button', class: 'primary block', onclick: () => state.onExit() }, 'Done'),
+    h('header', { class: 'bar' },
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'Back to workout', onclick: () => (w.status === 'in_progress' ? void refresh() : leave()) }, '‹'),
+      h('div', { class: 'bar-title' }, h('strong', null, w.status === 'completed' ? 'Workout summary' : 'Summary')),
     ),
+    h('section', { class: 'card summary' },
+      h('h2', null, `${fmtDate(w.startedAt)} · ${m.routineName}`),
+      h('p', null, `${working} working sets · ${fmtClock(seconds)}${volume > 0 ? ` · volume ${fmtNum(volume)} kg` : ''} · bodyweight ${fmtNum(w.bodyweightKg)} kg`),
+      allPrs.length ? h('p', { class: 'pr-line' }, `${allPrs.length} PR${allPrs.length > 1 ? 's' : ''} this session`) : h('p', { class: 'sub' }, 'No PRs this session'),
+    ),
+    m.cards.filter((c) => c.sets.length).map((c) =>
+      h('section', { class: 'card' },
+        h('h2', null, c.we.exerciseName),
+        h('p', null, c.sets.map((s) => fmtSet(c.ex, s)).join(' · ')),
+        (prs.get(c.we.id) ?? []).map((p) => h('p', { class: 'pr-line' }, `PR · ${p.label}`)),
+        c.we.notes ? h('p', { class: 'sub' }, c.we.notes) : null,
+      )),
+    w.notes ? h('section', { class: 'card' }, h('h2', null, 'Notes'), h('p', null, w.notes)) : null,
+    h('button', { type: 'button', class: 'primary block', onclick: () => leave() }, 'Done'),
   );
 }
 
@@ -331,6 +437,13 @@ async function discard(): Promise<void> {
   await endRest();
   const w = await db.get('workouts', state.id);
   if (w) await db.put('workouts', db.touch({ ...w, status: 'abandoned' as const }));
+  leave();
+}
+
+async function deleteWorkout(): Promise<void> {
+  if (!confirm('Delete this workout? It disappears from history and PRs.')) return;
+  const w = await db.get('workouts', state.id);
+  if (w) await db.put('workouts', db.touch({ ...w, deletedAt: Date.now() }));
   leave();
 }
 
@@ -352,7 +465,7 @@ async function addExercise(m: Model, ex: Exercise): Promise<void> {
 
 async function showPicker(m: Model): Promise<void> {
   const exercises = live(await db.getAll('exercises')).filter((e) => !e.archived).sort((a, b) => a.name.localeCompare(b.name));
-  const name = h('input', { type: 'text', maxlength: '60', placeholder: 'New exercise name', 'aria-label': 'New exercise name' });
+  const name = h('input', { type: 'text', maxlength: '80', placeholder: 'New exercise name', 'aria-label': 'New exercise name' });
   const mode = h('select', { 'aria-label': 'Load type' },
     h('option', { value: 'added' }, 'Added weight'),
     h('option', { value: 'assisted' }, 'Assisted'),
@@ -392,6 +505,11 @@ export async function showWorkout(id: Id, onExit: () => void): Promise<void> {
   }
   state.id = id;
   state.onExit = onExit;
-  void acquireLock();
-  await refresh();
+  setNavVisible(false);
+  const m = await loadModel();
+  if (m.workout.status === 'in_progress' && !m.ro) void acquireLock();
+  render(m);
+  if (m.cards.length > 1 && !m.ro && !tipSeen('superset')) {
+    snack('Tip: tap ⛓ on an exercise to superset it with the one below', undefined, undefined, 9000);
+  }
 }

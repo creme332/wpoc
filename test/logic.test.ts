@@ -53,3 +53,16 @@ test('clock formatting', () => {
   assert.equal(fmtClock(65), '1:05');
   assert.equal(fmtClock(3725), '1:02:05');
 });
+
+test('uuid falls back when crypto.randomUUID is unavailable (insecure http origins)', async () => {
+  const { uuid } = await import('../src/db.ts');
+  const original = crypto.randomUUID;
+  Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+  try {
+    const ids = new Set(Array.from({ length: 50 }, () => uuid()));
+    assert.equal(ids.size, 50);
+    for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  } finally {
+    Object.defineProperty(crypto, 'randomUUID', { value: original, configurable: true });
+  }
+});

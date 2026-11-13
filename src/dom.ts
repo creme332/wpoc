@@ -17,16 +17,18 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   ...children: Child[]
 ): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
+  let value: string | undefined;
   if (props) {
     for (const [k, v] of Object.entries(props)) {
       if (v === null || v === undefined || v === false) continue;
       if (typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
       else if (k === 'class') el.className = String(v);
-      else if (k === 'value') (el as unknown as HTMLInputElement).value = String(v);
+      else if (k === 'value') value = String(v);
       else el.setAttribute(k, v === true ? '' : String(v));
     }
   }
   append(el, children);
+  if (value !== undefined) (el as unknown as HTMLInputElement).value = value; // after children so <select> works
   return el;
 }
 

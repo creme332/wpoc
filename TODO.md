@@ -1,0 +1,1 @@
+- [ ] setup CI for automated testing

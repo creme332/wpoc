@@ -1,0 +1,97 @@
+import * as db from '../db.ts';
+import { byId, h, mount } from '../dom.ts';
+import { fmtDate, fmtSet } from '../logic.ts';
+import { go } from '../nav.ts';
+import { lineChart } from '../chart.ts';
+import { prSummary } from '../pr.ts';
+import { exerciseSessions, live } from '../sessions.ts';
+import { exerciseSeries } from '../stats.ts';
+import { fmtClock, fmtNum } from '../units.ts';
+import { showWorkout } from './workout.ts';
+
+const app = (): HTMLElement => byId('app');
+const fmtDay = (t: number): string => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: '2-digit' });
+
+function tabs(active: 'workouts' | 'exercises'): HTMLElement {
+  const tab = (id: 'workouts' | 'exercises', label: string): HTMLElement =>
+    h('button', { type: 'button', class: id === active ? 'seg on' : 'seg', 'aria-pressed': String(id === active), onclick: () => void showHistory(id) }, label);
+  return h('div', { class: 'segs' }, tab('workouts', 'Workouts'), tab('exercises', 'Exercises'));
+}
+
+export async function showHistory(tab: 'workouts' | 'exercises' = 'workouts'): Promise<void> {
+  if (tab === 'exercises') return showExerciseList();
+  const [workouts, wes, sets, routines] = await Promise.all([
+    db.getAll('workouts'), db.getAll('workoutExercises'), db.getAll('sets'), db.getAll('routines'),
+  ]);
+  const routineName = new Map(routines.map((r) => [r.id, r.name]));
+  const weWorkout = new Map(live(wes).map((we) => [we.id, we.workoutId]));
+  const counts = new Map<string, number>();
+  for (const s of live(sets)) {
+    const wid = weWorkout.get(s.workoutExerciseId);
+    if (wid && s.setType !== 'warmup') counts.set(wid, (counts.get(wid) ?? 0) + 1);
+  }
+  const list = live(workouts).sort((a, b) => b.startedAt - a.startedAt);
+  mount(app(),
+    tabs('workouts'),
+    list.length === 0 ? h('p', { class: 'sub' }, 'No workouts yet.') : null,
+    h('ul', { class: 'history' }, list.map((w) =>
+      h('li', null, h('button', { type: 'button', class: 'secondary block left', onclick: () => void showWorkout(w.id, () => go('history')) },
+        h('strong', null, `${fmtDay(w.startedAt)} · ${w.routineId ? (routineName.get(w.routineId) ?? 'Workout') : 'Workout'}`),
+        h('span', { class: 'sub' },
+          ` ${counts.get(w.id) ?? 0} sets`,
+          w.completedAt ? ` · ${fmtClock((w.completedAt - w.startedAt) / 1000)}` : '',
+          w.status === 'completed' ? '' : ` · ${w.status.replace('_', ' ')}`))))),
+  );
+}
+
+async function showExerciseList(): Promise<void> {
+  const [exercises, wes] = await Promise.all([db.getAll('exercises'), db.getAll('workoutExercises')]);
+  const used = new Set(live(wes).map((we) => we.exerciseId));
+  const list = live(exercises).filter((e) => used.has(e.id)).sort((a, b) => a.name.localeCompare(b.name));
+  mount(app(),
+    tabs('exercises'),
+    list.length === 0 ? h('p', { class: 'sub' }, 'Log a workout to see exercise history.') : null,
+    h('ul', { class: 'history' }, list.map((e) =>
+      h('li', null, h('button', { type: 'button', class: 'secondary block left', onclick: () => void showExerciseDetail(e.id) }, e.name)))),
+  );
+}
+
+async function showExerciseDetail(id: string): Promise<void> {
+  const ex = await db.get('exercises', id);
+  if (!ex) return;
+  const sessions = await exerciseSessions(id);
+  const prs = prSummary(ex, sessions);
+  const series = exerciseSeries(ex, sessions);
+  const line = (label: string, v: number | undefined, unit: string): HTMLElement | null =>
+    v === undefined ? null : h('li', null, h('span', null, label), h('strong', null, `${fmtNum(v)} ${unit}`));
+  mount(app(),
+    h('header', { class: 'bar' },
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'Back', onclick: () => void showHistory('exercises') }, '‹'),
+      h('div', { class: 'bar-title' }, h('strong', null, ex.name), h('span', { class: 'elapsed' }, `${sessions.length} sessions`)),
+    ),
+    h('section', { class: 'card' },
+      h('h2', null, 'Personal records'),
+      sessions.length === 0 ? h('p', { class: 'sub' }, 'No completed sessions yet.') : h('ul', { class: 'kv' },
+        line(ex.loadMode === 'assisted' ? 'Lowest assistance' : 'Added weight', prs.added === undefined ? undefined : Math.abs(prs.added), 'kg'),
+        line('Total load', prs.total, 'kg'),
+        line('Est. 1RM (total load)', prs.e1rm, 'kg'),
+        line('Longest hold', prs.hold, 's'),
+        prs.repsAtLoad.map((r) => line(`Reps at ${r.loadKg === 0 ? 'bodyweight' : `${r.loadKg > 0 ? '+' : ''}${fmtNum(r.loadKg)} kg`}`, r.reps, 'reps')),
+      ),
+    ),
+    h('section', { class: 'card' },
+      h('h2', null, series.metric),
+      series.points.length === 0
+        ? h('p', { class: 'sub' }, 'Not enough data yet.')
+        : lineChart(series.points.map((p) => ({ x: p.t, y: p.value })), {
+            label: `${series.metric} over time for ${ex.name}`, fmtX: fmtDay, fmtY: (y) => fmtNum(y),
+          }),
+    ),
+    h('h2', null, 'Sessions'),
+    [...sessions].reverse().slice(0, 30).map((s) =>
+      h('section', { class: 'card' },
+        h('p', null, h('b', null, fmtDay(s.startedAt)), h('span', { class: 'sub' }, ` · bodyweight ${fmtNum(s.bodyweightKg)} kg`)),
+        h('p', null, [...s.sets].sort((a, b) => a.order - b.order).map((x) => `${fmtSet(ex, x)}${x.setType === 'warmup' ? ' (w)' : ''}`).join(' · ')))),
+    h('p', { class: 'sub' }, `Last updated ${fmtDate(Date.now())}`),
+  );
+}

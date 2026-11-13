@@ -1,26 +1,10 @@
-import type {
-  BodyweightEntry,
-  Exercise,
-  MetaRecord,
-  Routine,
-  RoutineExercise,
-  SetRecord,
-  Workout,
-  WorkoutExercise,
-} from './types.ts';
+import type { StoreName, Stores } from './types.ts';
+import { STORE_NAMES } from './types.ts';
 
-export interface StoreMap {
-  exercises: Exercise;
-  routines: Routine;
-  routineExercises: RoutineExercise;
-  workouts: Workout;
-  workoutExercises: WorkoutExercise;
-  sets: SetRecord;
-  bodyweight: BodyweightEntry;
-  meta: MetaRecord;
-}
-export type StoreName = keyof StoreMap;
+export type StoreMap = { [S in StoreName]: Stores[S][number] };
 export type Write = { [S in StoreName]: { store: S; value: StoreMap[S] } }[StoreName];
+export { STORE_NAMES };
+export type { StoreName };
 
 const DB_NAME = 'workout';
 const DB_VERSION = 1;
@@ -30,16 +14,6 @@ const INDEXES: Partial<Record<StoreName, string[]>> = {
   workoutExercises: ['workoutId', 'exerciseId'],
   sets: ['workoutExerciseId'],
 };
-export const STORE_NAMES: StoreName[] = [
-  'exercises',
-  'routines',
-  'routineExercises',
-  'workouts',
-  'workoutExercises',
-  'sets',
-  'bodyweight',
-  'meta',
-];
 
 let dbPromise: Promise<IDBDatabase> | undefined;
 
@@ -60,6 +34,16 @@ export function open(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+// Viewer mode: reads come from a backup held in memory and every write is refused.
+let viewer: Stores | null = null;
+export const setViewer = (stores: Stores | null): void => {
+  viewer = stores;
+};
+export const inViewer = (): boolean => viewer !== null;
+const readOnly = (): never => {
+  throw new Error('Read-only: you are viewing a backup');
+};
+
 const wrap = <T>(r: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
@@ -73,12 +57,17 @@ const txDone = (tx: IDBTransaction): Promise<void> =>
     tx.onabort = () => reject(tx.error ?? new Error('Database transaction aborted'));
   });
 
+const keyOf = (store: StoreName, rec: unknown): string =>
+  String((rec as Record<string, unknown>)[store === 'meta' ? 'key' : 'id']);
+
 export async function get<S extends StoreName>(store: S, id: string): Promise<StoreMap[S] | undefined> {
+  if (viewer) return (viewer[store] as StoreMap[S][]).find((r) => keyOf(store, r) === id);
   const db = await open();
   return (await wrap(db.transaction(store).objectStore(store).get(id))) as StoreMap[S] | undefined;
 }
 
 export async function getAll<S extends StoreName>(store: S): Promise<StoreMap[S][]> {
+  if (viewer) return [...(viewer[store] as StoreMap[S][])];
   const db = await open();
   return (await wrap(db.transaction(store).objectStore(store).getAll())) as StoreMap[S][];
 }
@@ -88,12 +77,14 @@ export async function getByIndex<S extends StoreName>(
   field: string,
   value: IDBValidKey,
 ): Promise<StoreMap[S][]> {
+  if (viewer) return (viewer[store] as StoreMap[S][]).filter((r) => (r as unknown as Record<string, unknown>)[field] === value);
   const db = await open();
   return (await wrap(db.transaction(store).objectStore(store).index(field).getAll(value))) as StoreMap[S][];
 }
 
 /** Writes several records (possibly across stores) in one atomic transaction. */
 export async function putMany(writes: Write[]): Promise<void> {
+  if (viewer) return readOnly();
   if (writes.length === 0) return;
   const db = await open();
   const names = [...new Set(writes.map((w) => w.store))];
@@ -105,6 +96,26 @@ export async function putMany(writes: Write[]): Promise<void> {
 export const put = <S extends StoreName>(store: S, value: StoreMap[S]): Promise<void> =>
   putMany([{ store, value } as Write]);
 
+/** Atomically replaces the content of every data store (meta is left alone). */
+export async function replaceAll(stores: Stores): Promise<void> {
+  if (viewer) return readOnly();
+  const db = await open();
+  const names = STORE_NAMES.filter((n) => n !== 'meta');
+  const tx = db.transaction(names, 'readwrite');
+  for (const name of names) {
+    const store = tx.objectStore(name);
+    store.clear();
+    for (const rec of stores[name]) store.put(rec);
+  }
+  await txDone(tx);
+}
+
+export async function readAll(): Promise<Stores> {
+  const out = {} as Record<string, unknown[]>;
+  for (const name of STORE_NAMES) out[name] = await getAll(name);
+  return out as unknown as Stores;
+}
+
 export async function getMeta<T>(key: string, fallback: T): Promise<T> {
   const rec = await get('meta', key);
   return rec === undefined ? fallback : (rec.value as T);
@@ -112,7 +123,15 @@ export async function getMeta<T>(key: string, fallback: T): Promise<T> {
 
 export const setMeta = (key: string, value: unknown): Promise<void> => put('meta', { key, value });
 
-export const uuid = (): string => crypto.randomUUID();
+/** randomUUID() is secure-context only (not available on http://<lan-ip>), so fall back to getRandomValues(). */
+export function uuid(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = ((b[6] ?? 0) & 0x0f) | 0x40; // version 4
+  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80; // variant
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 /** Stamp a record as modified now. */
 export const touch = <T extends { updatedAt: number }>(v: T): T => ({ ...v, updatedAt: Date.now() });

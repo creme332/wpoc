@@ -3,7 +3,7 @@ import { cp, mkdir, rm } from 'node:fs/promises';
 import { watch } from 'node:fs';
 
 const serve = process.argv.includes('--serve');
-const statics = ['index.html', 'style.css', 'manifest.webmanifest', 'icon.svg'];
+const statics = ['index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const copyStatics = () => Promise.all(statics.map((f) => cp(f, `dist/${f}`)));
 
 await rm('dist', { recursive: true, force: true });
