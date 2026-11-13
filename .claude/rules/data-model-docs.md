@@ -1,0 +1,4 @@
+- `docs/DATA_MODEL.md` must match `src/types.ts` and the stores/indexes in `src/db.ts`. Update it in the same change whenever you add, remove or rename a store, index, field, enum value or relationship, or bump `DB_VERSION` / `SCHEMA_VERSION`.
+- Update all affected parts: the Mermaid ER diagram (entities, attributes, relationships), the Stores table, the per-entity field lists, the DB version line, the meta keys and the "Not yet implemented" list.
+- Before declaring a schema-related task done, compare the diagram and field lists against `src/types.ts` and fix any drift, including drift you did not cause.
+- Keep the diagram's brevity convention: `id`, `updatedAt` and `deletedAt` are described in the text, not repeated per entity.
