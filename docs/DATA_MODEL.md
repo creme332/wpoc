@@ -2,6 +2,84 @@
 
 IndexedDB database `workout`, version 1. Types live in `src/types.ts`. Every record (except `meta`) has a UUID `id`, `updatedAt` (ms) and optional `deletedAt` (soft delete). All weights are kg, all durations seconds.
 
+## Diagram
+Relationships are by id only (no enforced foreign keys). `WorkoutExercise` is a copy of `RoutineExercise` taken at workout start, so `Workout.routineId` is informational and routine edits never rewrite history. Every entity also has `id`, `updatedAt` and optional `deletedAt` (omitted below for brevity).
+
+```mermaid
+erDiagram
+    EXERCISE ||--o{ ROUTINE_EXERCISE : "exerciseId"
+    ROUTINE ||--o{ ROUTINE_EXERCISE : "routineId"
+    ROUTINE |o--o{ WORKOUT : "routineId (optional)"
+    WORKOUT ||--o{ WORKOUT_EXERCISE : "workoutId"
+    EXERCISE ||--o{ WORKOUT_EXERCISE : "exerciseId"
+    WORKOUT_EXERCISE ||--o{ SET_RECORD : "workoutExerciseId"
+    ROUTINE_EXERCISE }o..o{ WORKOUT_EXERCISE : "prescription copied at start"
+
+    EXERCISE {
+        string name
+        boolean archived
+        string notes
+        object tracks "load, reps, duration"
+        LoadMode loadMode "added | assisted | none"
+        boolean bodyweightRelevant
+        boolean unilateral
+        number incrementKg
+    }
+    ROUTINE {
+        string name
+        string notes
+    }
+    ROUTINE_EXERCISE {
+        Id routineId FK
+        Id exerciseId FK
+        number order
+        string notes
+        Prescription prescription "plannedSets, repMin/Max, targetRpe, targetLoadKg, targetRestSeconds, supersetGroup"
+    }
+    WORKOUT {
+        WorkoutStatus status "planned | in_progress | completed | abandoned"
+        Id routineId FK "optional"
+        number startedAt
+        number completedAt "optional"
+        number bodyweightKg
+        number sessionRpe "optional"
+        boolean painFlag "optional"
+        string notes
+    }
+    WORKOUT_EXERCISE {
+        Id workoutId FK
+        Id exerciseId FK
+        string exerciseName "snapshot"
+        number order
+        string notes
+        Prescription prescription "copied from RoutineExercise"
+    }
+    SET_RECORD {
+        Id workoutExerciseId FK
+        number order
+        number externalLoadKg "signed, negative = assistance"
+        number reps "optional"
+        number durationSeconds "optional"
+        number rpe "optional"
+        SetType setType "warmup | working | backoff | drop | failure"
+        number completedAt
+        string note "optional"
+        number restTargetSeconds "only if timer used"
+        number restStartedAt "only if timer used"
+        number restEndedAt "only if timer used"
+    }
+    BODYWEIGHT_ENTRY {
+        string date "YYYY-MM-DD, also the id"
+        number kg
+    }
+    META {
+        string key PK
+        unknown value "bodyweightKg, lastBackupAt, schemaVersion"
+    }
+```
+
+`BODYWEIGHT_ENTRY` and `META` stand alone: the latest bodyweight entry seeds `Workout.bodyweightKg` at workout start, but there is no stored link. `META` is per-device and never merged.
+
 ## Stores
 | Store | Key | Indexes | Purpose |
 |---|---|---|---|
