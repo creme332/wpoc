@@ -28,7 +28,16 @@ export function open(): Promise<IDBDatabase> {
         for (const field of INDEXES[name] ?? []) store.createIndex(field, field);
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const conn = req.result;
+      // Another tab/build wants to upgrade: release the connection so it is not blocked.
+      conn.onversionchange = () => {
+        conn.close();
+        dbPromise = undefined;
+        window.dispatchEvent(new Event('db-superseded'));
+      };
+      resolve(conn);
+    };
     req.onerror = () => reject(req.error ?? new Error('Could not open database'));
   });
   return dbPromise;
@@ -96,12 +105,13 @@ export async function putMany(writes: Write[]): Promise<void> {
 export const put = <S extends StoreName>(store: S, value: StoreMap[S]): Promise<void> =>
   putMany([{ store, value } as Write]);
 
-/** Atomically replaces the content of every data store (meta is left alone). */
-export async function replaceAll(stores: Stores): Promise<void> {
+/** Atomically replaces the content of every data store (meta is left alone, except an optional schemaVersion stamp in the same transaction). */
+export async function replaceAll(stores: Stores, schemaVersion?: number): Promise<void> {
   if (viewer) return readOnly();
   const db = await open();
   const names = STORE_NAMES.filter((n) => n !== 'meta');
-  const tx = db.transaction(names, 'readwrite');
+  const tx = db.transaction(schemaVersion === undefined ? names : [...names, 'meta'], 'readwrite');
+  if (schemaVersion !== undefined) tx.objectStore('meta').put({ key: 'schemaVersion', value: schemaVersion });
   for (const name of names) {
     const store = tx.objectStore(name);
     store.clear();

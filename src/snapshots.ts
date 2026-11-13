@@ -1,6 +1,6 @@
-import { buildBackup } from './export.ts';
+import { serializeBackup } from './backup.ts';
 import * as db from './db.ts';
-import { parseBackup } from './backup.ts';
+import { parseBackup, SCHEMA_VERSION } from './backup.ts';
 
 // Snapshots live in a separate IndexedDB database so a problem in the main one does not take them too.
 // They are a safety net for app bugs and bad imports, NOT a backup: clearing site data removes both.
@@ -43,8 +43,9 @@ export async function listSnapshots(): Promise<Snapshot[]> {
   return all.sort((a, b) => b.id - a.id);
 }
 
-export async function takeSnapshot(reason: string): Promise<void> {
-  const data = await buildBackup();
+/** `schemaVersion` labels the shape of the stored data; pass the old version when snapshotting before a migration. */
+export async function takeSnapshot(reason: string, schemaVersion: number = SCHEMA_VERSION): Promise<void> {
+  const data = serializeBackup(await db.readAll(), Date.now(), schemaVersion);
   const d = await open();
   const tx = d.transaction(STORE, 'readwrite');
   const store = tx.objectStore(STORE);

@@ -1,6 +1,5 @@
-import { SCHEMA_VERSION } from './backup.ts';
 import * as db from './db.ts';
-import { byId, snack } from './dom.ts';
+import { byId, h, mount, snack } from './dom.ts';
 import { go, register } from './nav.ts';
 import { seedIfEmpty } from './seed.ts';
 import { dailySnapshot } from './snapshots.ts';
@@ -9,6 +8,7 @@ import { showHistory } from './views/history.ts';
 import { showHome } from './views/home.ts';
 import { showRoutines } from './views/routines.ts';
 import { showSettings } from './views/settings.ts';
+import { ensureSchema } from './upgrade.ts';
 import { showWorkout } from './views/workout.ts';
 
 function reportError(e: unknown): void {
@@ -39,6 +39,15 @@ function registerServiceWorker(): void {
   });
 }
 
+/** Replaces the app with a message: used when it is not safe to read or write the stored data. */
+function blockApp(title: string, detail: string): void {
+  mount(byId('app'), h('section', { class: 'card' }, h('h2', null, title), h('p', { class: 'sub' }, detail), h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, 'Reload')));
+}
+const UPDATE_NEEDED = 'Your data was saved by a newer version of this app. Nothing has been changed. Reload to get the update.';
+
+window.addEventListener('db-superseded', () =>
+  snack('App was updated in another tab', 'Reload', () => location.reload(), 60_000));
+
 async function boot(): Promise<void> {
   byId('app');
   register('train', showHome);
@@ -47,9 +56,27 @@ async function boot(): Promise<void> {
   register('body', showBody);
   register('settings', showSettings);
 
-  await db.open();
+  try {
+    await db.open();
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'VersionError') {
+      registerServiceWorker();
+      return blockApp('Update needed', UPDATE_NEEDED);
+    }
+    throw e;
+  }
+  let check;
+  try {
+    check = await ensureSchema();
+  } catch (e) {
+    registerServiceWorker();
+    return blockApp('Could not upgrade your data', `${e instanceof Error ? e.message : String(e)}. Your data is unchanged; a snapshot was taken first.`);
+  }
+  if (check === 'newer') {
+    registerServiceWorker();
+    return blockApp('Update needed', UPDATE_NEEDED);
+  }
   await seedIfEmpty();
-  if ((await db.getMeta<number>('schemaVersion', 0)) !== SCHEMA_VERSION) await db.setMeta('schemaVersion', SCHEMA_VERSION);
   void navigator.storage?.persist?.();
   registerServiceWorker();
   void dailySnapshot().catch(reportError);

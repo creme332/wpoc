@@ -20,3 +20,12 @@ export function migrateStores(
   }
   return current;
 }
+
+export type SchemaStatus = 'fresh' | 'current' | 'upgrade' | 'newer';
+
+/** How the schema version stored on this device compares to the one this build understands. 0 means never recorded. */
+export function schemaStatus(stored: number, current: number = SCHEMA_VERSION): SchemaStatus {
+  if (stored === 0) return 'fresh';
+  if (stored > current) return 'newer';
+  return stored < current ? 'upgrade' : 'current';
+}

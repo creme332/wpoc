@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { BackupError, parseBackup, serializeBackup } from '../src/backup.ts';
 import { bodyweightCsv, setsCsv } from '../src/csv.ts';
 import { mergeStores } from '../src/merge.ts';
-import { migrateStores } from '../src/migrate.ts';
+import { migrateStores, schemaStatus } from '../src/migrate.ts';
 import type { Stores } from '../src/types.ts';
 
 const base = { updatedAt: 1000 };
@@ -84,4 +84,21 @@ test('sets CSV joins bodyweight and total load, quotes cells and neutralises for
   assert.ok(line.includes("'=cmd|calc"), line);
   assert.ok(line.includes('"felt, ""good"""'), line);
   assert.equal(bodyweightCsv(sample()).trim(), 'date,bodyweight_kg\n2026-01-01,80');
+});
+
+test('schemaStatus classifies stored versions', () => {
+  assert.equal(schemaStatus(0, 2), 'fresh');
+  assert.equal(schemaStatus(1, 2), 'upgrade');
+  assert.equal(schemaStatus(2, 2), 'current');
+  assert.equal(schemaStatus(3, 2), 'newer');
+});
+
+test('serializeBackup can label data with an older schema version', () => {
+  assert.equal(JSON.parse(serializeBackup(sample(), 1, 1)).schemaVersion, 1);
+});
+
+test('a v1 backup passes through a v1 -> v2 migration and validates', () => {
+  const steps = { 1: (s: Record<string, unknown[]>) => ({ ...s, exercises: s['exercises']!.map((e) => ({ ...(e as object), notes: 'migrated' })) }) };
+  const migrated = migrateStores({ ...sample() } as unknown as Record<string, unknown[]>, 1, 2, steps);
+  assert.equal((migrated['exercises']![0] as { notes: string }).notes, 'migrated');
 });

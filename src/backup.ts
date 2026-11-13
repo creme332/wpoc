@@ -7,10 +7,10 @@ export const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
 export { BackupError, SCHEMA_VERSION };
 
 /** Lossless JSON of every store. Only whitelisted meta keys are exported. */
-export function serializeBackup(stores: Stores, exportedAt: number): string {
+export function serializeBackup(stores: Stores, exportedAt: number, schemaVersion: number = SCHEMA_VERSION): string {
   const meta = stores.meta.filter((m) => (META_KEYS as readonly string[]).includes(m.key));
   return JSON.stringify(
-    { app: 'workout-poc', schemaVersion: SCHEMA_VERSION, exportedAt, stores: { ...stores, meta } },
+    { app: 'workout-poc', schemaVersion, exportedAt, stores: { ...stores, meta } },
     null,
     2,
   );
