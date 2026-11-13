@@ -1,0 +1,18 @@
+{
+  "name": "workout-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal weighted-calisthenics workout log (local-first PWA)",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "typecheck": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}
