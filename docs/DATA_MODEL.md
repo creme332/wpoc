@@ -39,5 +39,14 @@ Rest fields exist only when the rest timer was used; rest is never derived from 
 - Relative strength = total load / bodyweight.
 - Volume and estimated total-load 1RM (planned).
 
+## Other databases
+- `workout-snapshots` (separate IndexedDB): `snapshots` (`id` = timestamp, `reason`, `data` = a full backup JSON string, last 7 kept) and `handles` (the remembered viewer file handle).
+
+## Meta keys
+`bodyweightKg` (latest entry, used as the default for new workouts), `lastBackupAt`, `schemaVersion`. Meta is per-device and is never merged on import.
+
+## Workout bodyweight
+`Workout.bodyweightKg` is captured at the start from the latest bodyweight entry (the app asks for one if none exists) and can be changed per session. PRs use this value, never the current one.
+
 ## Not yet implemented
-PR calculation, snapshots store, schema migrations (only version 1 exists), UI for session RPE/pain flag.
+UI for session RPE and the pain flag (fields exist), set types other than warm-up/working in the UI, exercise variants (grip/tempo/ROM).

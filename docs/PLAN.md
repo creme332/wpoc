@@ -1,5 +1,9 @@
 # Workout Tracker PWA: Plan (v2, revised after FITNESS_PRODUCT_CRITIQUE.md)
 
+> **Status (all phases implemented in code):** Phases 0-5 are built and unit tested (`npm run check`), and the main flows were smoke-tested in desktop Chrome. **Not done:** the Phase 0 gate (3-5 real gym sessions to tune the logging interaction), testing on a real phone (wake lock, share sheet, install), the service-worker update flow end to end, and Lighthouse. Treat the UI as a prototype until it has survived real workouts.
+>
+> Implemented beyond the original plan text: a bodyweight prompt instead of a silent default, desktop-friendly export (download instead of share sheet), and exercise library management. Desktop *editing* uses the desktop's own database plus merge import (no live sync).
+
 ## Context
 Weighted calisthenics tracking currently lives in a Samsung Notes bulleted list. Gym Day was dropped because it can't export data. The first plan was engineering-heavy and product-light; the critique (`FITNESS_PRODUCT_CRITIQUE.md`) correctly says the real test is whether logging a set with sweaty hands beats Samsung Notes.
 

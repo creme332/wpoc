@@ -1,14 +1,26 @@
+import { saveBodyweight, validKg } from '../bodyweight.ts';
 import * as db from '../db.ts';
 import { exportBackup } from '../export.ts';
 import { byId, h, mount, snack } from '../dom.ts';
-import { fmtDate, localDate } from '../logic.ts';
+import { fmtDate } from '../logic.ts';
+import { go } from '../nav.ts';
+import { currentBodyweightKg, live } from '../sessions.ts';
 import type { Workout, WorkoutExercise } from '../types.ts';
-import { displayLoad, roundKg } from '../units.ts';
+import { exitViewer } from '../viewer.ts';
 import { showWorkout } from './workout.ts';
 
-export async function startWorkout(routineId?: string): Promise<void> {
+export interface StartOpts {
+  routineId?: string;
+  /** copy structure and prescription from a previous workout */
+  fromWorkoutId?: string;
+}
+
+export async function startWorkout(opts: StartOpts = {}): Promise<void> {
   const now = Date.now();
-  const bodyweightKg = await db.getMeta<number>('bodyweightKg', 80);
+  const bodyweightKg = await currentBodyweightKg();
+  if (bodyweightKg === undefined) return snack('Enter your bodyweight first');
+  const source = opts.fromWorkoutId ? await db.get('workouts', opts.fromWorkoutId) : undefined;
+  const routineId = opts.routineId ?? source?.routineId;
   const workout: Workout = {
     id: db.uuid(),
     updatedAt: now,
@@ -19,73 +31,97 @@ export async function startWorkout(routineId?: string): Promise<void> {
     ...(routineId ? { routineId } : {}),
   };
   const writes: db.Write[] = [{ store: 'workouts', value: workout }];
-  if (routineId) {
-    const exMap = new Map((await db.getAll('exercises')).map((e) => [e.id, e]));
-    const res = (await db.getByIndex('routineExercises', 'routineId', routineId))
-      .filter((r) => r.deletedAt === undefined)
-      .sort((a, b) => a.order - b.order);
+  const exMap = new Map((await db.getAll('exercises')).map((e) => [e.id, e]));
+  const copies: WorkoutExercise[] = [];
+  if (source) {
+    const wes = live(await db.getByIndex('workoutExercises', 'workoutId', source.id)).sort((a, b) => a.order - b.order);
+    for (const we of wes) copies.push({ ...we, id: db.uuid(), updatedAt: now, workoutId: workout.id, notes: '' });
+  } else if (opts.routineId) {
+    const res = live(await db.getByIndex('routineExercises', 'routineId', opts.routineId)).sort((a, b) => a.order - b.order);
     for (const r of res) {
       const { routineId: _r, ...prescription } = r;
-      const we: WorkoutExercise = {
+      copies.push({
         ...prescription,
         id: db.uuid(),
         updatedAt: now,
         workoutId: workout.id,
         exerciseName: exMap.get(r.exerciseId)?.name ?? 'Exercise',
-      };
-      writes.push({ store: 'workoutExercises', value: we });
+      });
     }
   }
+  for (const value of copies) writes.push({ store: 'workoutExercises', value });
   await db.putMany(writes);
-  await showWorkout(workout.id, () => void showHome());
+  await showWorkout(workout.id, () => go('train'));
 }
 
 export async function showHome(): Promise<void> {
+  const app = byId('app');
+  if (db.inViewer()) {
+    const [workouts, sets] = await Promise.all([db.getAll('workouts'), db.getAll('sets')]);
+    return mount(app,
+      h('section', { class: 'banner' },
+        h('p', null, 'Viewing a backup (read-only)'),
+        h('p', { class: 'sub' }, `${live(workouts).length} workouts · ${live(sets).length} sets. Nothing you do here changes your data.`),
+        h('button', { type: 'button', class: 'secondary', onclick: () => void exitViewer() }, 'Exit viewer'),
+      ),
+      h('button', { type: 'button', class: 'primary block big', onclick: () => go('history') }, 'Open history'),
+    );
+  }
+
   const [workouts, routines, lastBackupAt, bw] = await Promise.all([
     db.getAll('workouts'),
     db.getAll('routines'),
     db.getMeta<number | null>('lastBackupAt', null),
-    db.getMeta<number>('bodyweightKg', 80),
+    currentBodyweightKg(),
   ]);
-  const all = workouts.filter((w) => w.deletedAt === undefined).sort((a, b) => b.startedAt - a.startedAt);
+  const all = live(workouts).sort((a, b) => b.startedAt - a.startedAt);
   const current = all.find((w) => w.status === 'in_progress');
+  const lastDone = all.find((w) => w.status === 'completed');
   const names = new Map(routines.map((r) => [r.id, r.name]));
   const staleDays = lastBackupAt === null ? Infinity : (Date.now() - lastBackupAt) / 86_400_000;
 
-  const bwInput = h('input', { type: 'number', inputmode: 'decimal', step: '0.1', min: '20', value: String(displayLoad(bw)), 'aria-label': 'Bodyweight (kg)' });
-  bwInput.addEventListener('change', () => {
-    const v = parseFloat(bwInput.value);
-    if (!Number.isFinite(v) || v <= 0) return void (bwInput.value = String(displayLoad(bw)));
-    const kg = roundKg(v);
-    const date = localDate();
-    void Promise.all([
-      db.setMeta('bodyweightKg', kg),
-      db.put('bodyweight', { id: date, date, kg, updatedAt: Date.now() }),
-    ]).then(() => snack('Bodyweight saved'));
-  });
+  const backupBanner = h('section', { class: staleDays > 7 ? 'banner warn' : 'banner' },
+    h('p', null, 'Your data exists only on this device until you export a backup.'),
+    h('p', { class: 'sub' }, lastBackupAt === null ? 'Last backup: never' : `Last backup: ${fmtDate(lastBackupAt)}`),
+    h('button', {
+      type: 'button',
+      class: 'secondary',
+      onclick: () => void exportBackup().then((ok) => (ok ? showHome() : undefined), (e) => snack(`Backup failed: ${String(e)}`)),
+    }, 'Export backup (JSON)'),
+  );
 
-  mount(byId('app'),
-    h('section', { class: staleDays > 7 ? 'banner warn' : 'banner' },
-      h('p', null, 'Your data exists only on this device until you export a backup.'),
-      h('p', { class: 'sub' }, lastBackupAt === null ? 'Last backup: never' : `Last backup: ${fmtDate(lastBackupAt)}`),
-      h('button', {
-        type: 'button',
-        class: 'secondary',
-        onclick: () => void exportBackup().then((ok) => (ok ? showHome() : undefined), (e) => snack(`Backup failed: ${String(e)}`)),
-      }, 'Export backup (JSON)'),
-    ),
+  if (bw === undefined) {
+    const input = h('input', { type: 'number', inputmode: 'decimal', step: '0.1', min: '20', placeholder: 'kg', 'aria-label': 'Bodyweight (kg)' });
+    return mount(app, backupBanner,
+      h('section', { class: 'card' },
+        h('h2', null, 'Set your bodyweight'),
+        h('p', { class: 'sub' }, 'Needed so total-load PRs stay accurate as your weight changes.'),
+        input,
+        h('button', {
+          type: 'button',
+          class: 'primary block',
+          onclick: () => {
+            const v = parseFloat(input.value);
+            if (!validKg(v)) return snack('Enter a bodyweight between 20 and 500 kg');
+            void saveBodyweight(v).then(showHome);
+          },
+        }, 'Save'),
+      ));
+  }
+
+  mount(app,
+    backupBanner,
     current
-      ? h('button', { type: 'button', class: 'primary block big', onclick: () => void showWorkout(current.id, () => void showHome()) }, 'Resume workout')
+      ? h('button', { type: 'button', class: 'primary block big', onclick: () => void showWorkout(current.id, () => go('train')) }, 'Resume workout')
       : [
-          routines.filter((r) => r.deletedAt === undefined).map((r) =>
-            h('button', { type: 'button', class: 'primary block big', onclick: () => void startWorkout(r.id) }, `Start ${r.name}`)),
+          live(routines).map((r) =>
+            h('button', { type: 'button', class: 'primary block big', onclick: () => void startWorkout({ routineId: r.id }) }, `Start ${r.name}`)),
+          lastDone
+            ? h('button', { type: 'button', class: 'secondary block', onclick: () => void startWorkout({ fromWorkoutId: lastDone.id }) },
+                `Repeat last workout (${lastDone.routineId ? (names.get(lastDone.routineId) ?? 'Workout') : 'Workout'}, ${fmtDate(lastDone.startedAt)})`)
+            : null,
           h('button', { type: 'button', class: 'secondary block', onclick: () => void startWorkout() }, 'Start empty workout'),
         ],
-    h('section', { class: 'card row' },
-      h('label', null, 'Bodyweight (kg) ', bwInput),
-    ),
-    h('h2', null, 'Recent'),
-    h('ul', { class: 'history' }, all.filter((w) => w.status !== 'in_progress').slice(0, 10).map((w) =>
-      h('li', null, `${fmtDate(w.startedAt)} · ${w.routineId ? (names.get(w.routineId) ?? 'Workout') : 'Workout'} · ${w.status}`))),
+    h('p', { class: 'sub center' }, `Bodyweight ${bw} kg · update it on the Body tab`),
   );
 }

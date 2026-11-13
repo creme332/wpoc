@@ -2,26 +2,27 @@
 
 Local-first, installable PWA for logging weighted calisthenics. Product promise: **a brutally fast weighted-calisthenics log that you own, can export, and can still read in ten years.** Judge every change against that sentence.
 
-Status: Phase 0 (logging prototype). See `docs/PLAN.md` for phases and the gate before building further.
+Status: all plan phases are implemented but unproven in real gym use. Keep UI changes small and driven by real feedback on logging speed. See `docs/PLAN.md`.
 
 ## Commands
 - `npm run dev`: build + watch + serve `dist/` at http://localhost:8080
 - `npm run build`: production build into `dist/` (esbuild; `app.js`, `sw.js`, static files)
 - `npm run typecheck`: `tsc` (no emit)
+- `npm run lint`: ESLint (bans innerHTML/eval etc.); `npm run check` runs typecheck + lint + test + build
 - `npm test`: `node --test test/*.test.ts` (built-in runner, TS run via Node's type stripping)
 
 Run typecheck and tests before declaring work done.
 
 ## Layout
-- `src/types.ts` data model; `src/db.ts` IndexedDB wrapper (typed stores, `putMany` for atomic multi-store writes)
-- `src/logic.ts` + `src/units.ts` pure functions (no DOM, no IndexedDB): unit-testable
-- `src/views/` DOM views (`home.ts`, `workout.ts`); `src/dom.ts` `h()` helper; `src/rest.ts` rest timer; `src/export.ts` backup
-- `test/` unit tests for pure logic
-- `docs/` architecture, data model, backup guide, plan, product critique
+- Pure, unit-tested (no DOM/IndexedDB): `types`, `logic`, `units`, `pr` (PRs), `stats`, `validate`, `migrate`, `backup` (parse/serialize), `merge`, `csv`
+- Storage/services: `db` (wrapper + read-only viewer mode), `snapshots` (separate DB), `importer`, `export`, `sessions`, `bodyweight`, `viewer`, `rest`, `seed`
+- UI: `dom` (`h()`), `nav`, `chart`, `main`, `sw`, `views/{home,workout,routines,history,body,settings}.ts`
+- `test/` unit tests, `docs/` architecture, data model, backup, security, plan, critique
+- See `docs/ARCHITECTURE.md` for details
 
 ## Rules (details in `.claude/rules/`)
 - **Metric only.** Weights are kg everywhere. No lb, no unit toggle, no conversion code.
-- **Zero runtime dependencies.** Dev dependencies only (`typescript`, `esbuild`, `@types/node`). Do not add a framework or chart/UI library; ask first.
+- **Zero runtime dependencies.** Dev dependencies only (`typescript`, `esbuild`, `eslint`, `typescript-eslint`, `@types/node`). Do not add a framework or chart/UI library; ask first.
 - **No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `eval`.** Build DOM with `h()` / text nodes. CSP in `index.html` is `connect-src 'none'`: the app makes no network requests; do not loosen it without asking.
 - **No credentials or tokens in the app**, and no hosted backend. Backup is a user-controlled JSON file.
 - TypeScript strict. Use `import type` for types, `.ts` extensions in relative imports, and erasable syntax only (no enums, namespaces or parameter properties).
@@ -33,10 +34,12 @@ Run typecheck and tests before declaring work done.
 - Assistance is a **negative** `externalLoadKg`; the UI shows it as a positive "Assistance" value.
 - Total system load = bodyweight + external load (when `bodyweightRelevant`). PRs use total load, never added weight alone. Count working sets only, not warm-ups.
 - Rest data (`restStartedAt`/`restEndedAt`) is stored only when the timer was actually used. Never derive "rest" from set timestamps.
-- Schema changes: bump `DB_VERSION`/`schemaVersion`, write a migration, and never delete data in a migration.
+- Schema changes: bump `DB_VERSION` (IndexedDB structure) and/or `SCHEMA_VERSION` in `src/migrate.ts`, add a `MIGRATIONS[n]` step (never delete data), and update `src/validate.ts` plus tests.
+- Anything that reads user files must go through `parseBackup` (validate first, write after, snapshot before).
+- In viewer mode every write throws; views must hide write controls when `db.inViewer()`.
 
 ## Scope discipline
-Out of scope unless the user asks: automated progression suggestions, plate calculator, backup encryption, derived rest averages, sync server/accounts. UI work is judged by taps per set and one-handed use at the gym.
+Out of scope unless the user asks: automated progression suggestions, plate calculator, backup encryption, derived rest averages, sync server/accounts, lb units. UI work is judged by taps per set and one-handed use at the gym.
 
 ## Git
 Do not commit or push unless asked. Default branch is `main`.

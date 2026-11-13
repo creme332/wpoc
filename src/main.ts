@@ -1,7 +1,14 @@
+import { SCHEMA_VERSION } from './backup.ts';
 import * as db from './db.ts';
 import { byId, snack } from './dom.ts';
+import { go, register } from './nav.ts';
 import { seedIfEmpty } from './seed.ts';
+import { dailySnapshot } from './snapshots.ts';
+import { showBody } from './views/body.ts';
+import { showHistory } from './views/history.ts';
 import { showHome } from './views/home.ts';
+import { showRoutines } from './views/routines.ts';
+import { showSettings } from './views/settings.ts';
 import { showWorkout } from './views/workout.ts';
 
 function reportError(e: unknown): void {
@@ -10,16 +17,46 @@ function reportError(e: unknown): void {
 window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
 window.addEventListener('error', (e) => reportError(e.error ?? e.message));
 
+function registerServiceWorker(): void {
+  if (!('serviceWorker' in navigator)) return;
+  const hadController = navigator.serviceWorker.controller !== null;
+  const offer = (worker: ServiceWorker): void =>
+    snack('Update available', 'Reload', () => worker.postMessage('skipWaiting'), 60_000);
+  void navigator.serviceWorker.register('sw.js').then((reg) => {
+    if (reg.waiting && hadController) offer(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      worker?.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) offer(worker);
+      });
+    });
+  }, reportError);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return; // first install: nothing to reload
+    reloading = true;
+    location.reload(); // an in-progress workout resumes automatically
+  });
+}
+
 async function boot(): Promise<void> {
   byId('app');
+  register('train', showHome);
+  register('routines', showRoutines);
+  register('history', () => showHistory());
+  register('body', showBody);
+  register('settings', showSettings);
+
   await db.open();
   await seedIfEmpty();
+  if ((await db.getMeta<number>('schemaVersion', 0)) !== SCHEMA_VERSION) await db.setMeta('schemaVersion', SCHEMA_VERSION);
   void navigator.storage?.persist?.();
-  if ('serviceWorker' in navigator) void navigator.serviceWorker.register('sw.js').catch(reportError);
+  registerServiceWorker();
+  void dailySnapshot().catch(reportError);
 
   const current = (await db.getAll('workouts')).find((w) => w.deletedAt === undefined && w.status === 'in_progress');
-  if (current) await showWorkout(current.id, () => void showHome());
-  else await showHome();
+  if (current) await showWorkout(current.id, () => go('train'));
+  else go('train');
 }
 
 boot().catch(reportError);
