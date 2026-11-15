@@ -5,6 +5,7 @@ import { byId, h, mount, snack } from '../dom.ts';
 import { exportBackup, exportCsv } from '../export.ts';
 import { applyImport, readBackupFile } from '../importer.ts';
 import { fmtDate } from '../logic.ts';
+import { beepEnabled, setBeepEnabled } from '../rest.ts';
 import { listSnapshots, restoreSnapshot, takeSnapshot } from '../snapshots.ts';
 import { canRefreshViewer, exitViewer, openViewer, refreshViewer, viewerSource } from '../viewer.ts';
 
@@ -68,6 +69,13 @@ export async function showSettings(): Promise<void> {
     h('section', { class: 'banner' },
       h('p', null, 'Your data exists only on this device until you export a backup.'),
       h('p', { class: 'sub' }, `${lastBackupAt === null ? 'Last backup: never' : `Last backup: ${stamp(lastBackupAt)}`} · browser storage ${persisted ? 'is protected from automatic cleanup' : 'may be cleared by the browser'}`),
+    ),
+    h('section', { class: 'card' },
+      h('h2', null, 'Rest timer'),
+      h('label', { class: 'check' },
+        h('input', { type: 'checkbox', checked: beepEnabled(), onchange: (e) => setBeepEnabled((e.target as HTMLInputElement).checked) }),
+        'Beep when rest is over'),
+      h('p', { class: 'sub' }, 'Stored on this device only. Vibration is always on where the browser supports it.'),
     ),
     h('section', { class: 'card' },
       h('h2', null, 'Backup'),
