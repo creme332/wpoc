@@ -1,0 +1,171 @@
+import type { Exercise, LoadMode, Routine, RoutineExercise } from './types.ts';
+
+export type ExerciseInit = Pick<Exercise, 'name' | 'loadMode' | 'bodyweightRelevant'> & {
+  reps: boolean;
+  duration: boolean;
+  unilateral?: boolean;
+};
+
+export function makeExercise(init: ExerciseInit, id: string, now: number): Exercise {
+  return {
+    id,
+    updatedAt: now,
+    name: init.name,
+    archived: false,
+    notes: '',
+    tracks: { load: init.loadMode !== 'none', reps: init.reps, duration: init.duration },
+    loadMode: init.loadMode,
+    bodyweightRelevant: init.bodyweightRelevant,
+    unilateral: init.unilateral ?? false,
+    incrementKg: 1.25,
+  };
+}
+
+interface ExerciseDef {
+  mode: LoadMode;
+  /** system load includes bodyweight */
+  bw: boolean;
+  /** 'time' = tracked in seconds, no reps */
+  kind?: 'time';
+  unilateral?: boolean;
+}
+
+const EX = {
+  'Jump rope': { mode: 'none', bw: false, kind: 'time' },
+  'Weighted pull-up': { mode: 'added', bw: true },
+  'Ring rows': { mode: 'added', bw: true },
+  'Archer push-up': { mode: 'added', bw: true },
+  'Ring dip': { mode: 'added', bw: true },
+  'Overhead tricep extension (rings)': { mode: 'none', bw: false },
+  'Overhead tricep extension': { mode: 'added', bw: false },
+  Kickbacks: { mode: 'added', bw: false },
+  'Ring ab rollout': { mode: 'none', bw: false },
+  'Weighted hanging leg raise': { mode: 'added', bw: false },
+  'L-sit compression': { mode: 'none', bw: false },
+  'L-sit hold practice': { mode: 'none', bw: false, kind: 'time' },
+  'Pull-up bar toe touches': { mode: 'none', bw: false },
+  'Pistol squat': { mode: 'added', bw: true, unilateral: true },
+  'Weighted Bulgarian split squat': { mode: 'added', bw: true, unilateral: true },
+  'Reverse Nordic curl (band-assisted)': { mode: 'assisted', bw: true },
+  'Ring hamstring curl': { mode: 'none', bw: false },
+  'Weighted standing calf raises': { mode: 'added', bw: true },
+  'Weighted wall sit': { mode: 'added', bw: true, kind: 'time' },
+  'False grip dead hang': { mode: 'none', bw: false, kind: 'time' },
+  'Weighted chin-up': { mode: 'added', bw: true },
+  'Handstand push-up (wall)': { mode: 'added', bw: true },
+  'Weighted ring push-up': { mode: 'added', bw: true },
+  'Hammer curl': { mode: 'added', bw: false },
+  'Bicep curl': { mode: 'added', bw: false },
+  'Lateral raises': { mode: 'added', bw: false },
+} satisfies Record<string, ExerciseDef>;
+
+type ExName = keyof typeof EX;
+
+/** [exercise, sets, min, max, targetKg | undefined, restSeconds]; min/max are seconds for time-based exercises. */
+type Row = [ExName, number, number, number, number | undefined, number];
+
+const JUMP_ROPE: Row = ['Jump rope', 3, 60, 180, undefined, 60];
+
+const ROUTINES: { name: string; notes: string; rows: Row[] }[] = [
+  {
+    name: 'Back + Triceps',
+    notes: '',
+    rows: [
+      JUMP_ROPE,
+      ['Weighted pull-up', 2, 5, 8, 10, 180],
+      ['Ring rows', 2, 8, 12, 10, 120],
+      ['Archer push-up', 2, 6, 10, undefined, 120],
+      ['Ring dip', 2, 6, 10, 10, 180],
+      ['Overhead tricep extension (rings)', 2, 10, 15, undefined, 90],
+      ['Overhead tricep extension', 2, 6, 10, 5, 90],
+      ['Kickbacks', 2, 12, 15, 5, 60],
+    ],
+  },
+  {
+    name: 'Abs',
+    notes: '',
+    rows: [
+      JUMP_ROPE,
+      ['Ring ab rollout', 2, 6, 10, undefined, 120],
+      ['Weighted hanging leg raise', 2, 8, 12, 5, 90],
+      ['L-sit compression', 2, 10, 15, undefined, 60],
+      ['L-sit hold practice', 3, 10, 30, undefined, 60],
+      ['Pull-up bar toe touches', 2, 6, 10, undefined, 90],
+    ],
+  },
+  {
+    name: 'Leg',
+    notes: 'Wear futsal shoes',
+    rows: [
+      JUMP_ROPE,
+      ['Pistol squat', 2, 5, 8, undefined, 180],
+      ['Weighted Bulgarian split squat', 2, 8, 12, 10, 120],
+      ['Reverse Nordic curl (band-assisted)', 2, 8, 12, undefined, 90],
+      ['Ring hamstring curl', 2, 8, 12, undefined, 90],
+      ['Weighted standing calf raises', 2, 12, 20, 10, 90],
+      ['Weighted wall sit', 2, 30, 60, 10, 90],
+    ],
+  },
+  {
+    name: 'Chest + Biceps + Shoulders',
+    notes: '',
+    rows: [
+      JUMP_ROPE,
+      ['False grip dead hang', 2, 20, 45, undefined, 90],
+      ['Weighted chin-up', 2, 3, 7, 10, 180],
+      ['Handstand push-up (wall)', 2, 4, 8, undefined, 180],
+      ['Weighted ring push-up', 2, 8, 12, 10, 120],
+      ['Hammer curl', 2, 8, 12, 10, 90],
+      ['Bicep curl', 2, 10, 15, 10, 90],
+      ['Lateral raises', 2, 12, 20, 5, 60],
+    ],
+  },
+];
+
+export interface Defaults {
+  exercises: Exercise[];
+  routines: Routine[];
+  routineExercises: RoutineExercise[];
+}
+
+/** The built-in first-run library and routines (weighted calisthenics split). */
+export function buildDefaults(newId: () => string, now: number): Defaults {
+  const exercises = new Map<ExName, Exercise>();
+  const get = (name: ExName): Exercise => {
+    let ex = exercises.get(name);
+    if (!ex) {
+      const def: ExerciseDef = EX[name];
+      const time = def.kind === 'time';
+      ex = makeExercise(
+        { name, loadMode: def.mode, bodyweightRelevant: def.bw, reps: !time, duration: time, unilateral: def.unilateral },
+        newId(),
+        now,
+      );
+      exercises.set(name, ex);
+    }
+    return ex;
+  };
+
+  const routines: Routine[] = [];
+  const routineExercises: RoutineExercise[] = [];
+  for (const r of ROUTINES) {
+    const routine: Routine = { id: newId(), updatedAt: now, name: r.name, notes: r.notes };
+    routines.push(routine);
+    r.rows.forEach(([name, sets, min, max, kg, rest], order) => {
+      routineExercises.push({
+        id: newId(),
+        updatedAt: now,
+        routineId: routine.id,
+        exerciseId: get(name).id,
+        order,
+        notes: '',
+        plannedSets: sets,
+        repMin: min,
+        repMax: max,
+        targetRestSeconds: rest,
+        ...(kg !== undefined ? { targetLoadKg: kg } : {}),
+      });
+    });
+  }
+  return { exercises: [...exercises.values()], routines, routineExercises };
+}
