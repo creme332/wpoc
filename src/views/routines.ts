@@ -1,5 +1,6 @@
 import * as db from '../db.ts';
 import { byId, h, mount, snack } from '../dom.ts';
+import { EXERCISE_GROUPS, exerciseGroup } from '../logic.ts';
 import { live } from '../sessions.ts';
 import { newExercise } from '../seed.ts';
 import type { Exercise, Id, LoadMode, Prescription, Routine, RoutineExercise } from '../types.ts';
@@ -169,14 +170,30 @@ async function editRoutine(id?: Id): Promise<void> {
 }
 
 export async function showExercises(): Promise<void> {
-  const exercises = live(await db.getAll('exercises')).sort((a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name));
+  const exercises = live(await db.getAll('exercises')).sort((a, b) => a.name.localeCompare(b.name));
+  const list = h('div');
+  const search = h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises' });
+  const render = (): void => {
+    const q = search.value.trim().toLowerCase();
+    const shown = exercises.filter((e) => e.name.toLowerCase().includes(q));
+    if (shown.length === 0) return mount(list, h('p', { class: 'sub' }, 'No matching exercises'));
+    mount(list, ...EXERCISE_GROUPS.map((g) => {
+      const items = shown.filter((e) => exerciseGroup(e) === g);
+      if (items.length === 0) return null;
+      return h('section', null,
+        h('h2', { class: 'sub' }, `${g} (${items.length})`),
+        h('ul', { class: 'picker' }, items.map((e) =>
+          h('li', null, h('button', { type: 'button', class: 'secondary block', onclick: () => void editExercise(e.id) }, e.name)))));
+    }));
+  };
+  search.addEventListener('input', render);
   mount(app(),
-    header('Exercise library', () => void showRoutines()),
-    h('ul', { class: 'picker' }, exercises.map((e) =>
-      h('li', null, h('button', { type: 'button', class: 'secondary block', onclick: () => void editExercise(e.id) },
-        e.name, e.archived ? h('span', { class: 'sub' }, ' · archived') : null)))),
-    h('button', { type: 'button', class: 'primary block', onclick: () => void editExercise() }, '+ New exercise'),
+    header('Exercise library', () => void showRoutines(),
+      h('button', { type: 'button', class: 'primary', onclick: () => void editExercise() }, '+ New')),
+    search,
+    list,
   );
+  render();
 }
 
 async function editExercise(id?: Id): Promise<void> {

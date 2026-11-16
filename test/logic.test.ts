@@ -66,3 +66,12 @@ test('uuid falls back when crypto.randomUUID is unavailable (insecure http origi
     Object.defineProperty(crypto, 'randomUUID', { value: original, configurable: true });
   }
 });
+
+test('exerciseGroup derives library group', async () => {
+  const { exerciseGroup } = await import('../src/logic.ts');
+  assert.equal(exerciseGroup(ex), 'Weighted');
+  assert.equal(exerciseGroup({ ...ex, archived: true }), 'Archived');
+  assert.equal(exerciseGroup({ ...ex, loadMode: 'assisted' }), 'Assisted');
+  assert.equal(exerciseGroup({ ...ex, loadMode: 'none', tracks: { load: false, reps: true, duration: false } }), 'Bodyweight');
+  assert.equal(exerciseGroup({ ...ex, loadMode: 'none', tracks: { load: false, reps: false, duration: true } }), 'Timed');
+});
