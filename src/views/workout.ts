@@ -41,17 +41,6 @@ const state = {
 
 const app = (): HTMLElement => byId('app');
 
-/** One-time hints. Storage can be unavailable (private mode), in which case the hint just shows again. */
-function tipSeen(name: string): boolean {
-  try {
-    if (localStorage.getItem(`tip:${name}`)) return true;
-    localStorage.setItem(`tip:${name}`, '1');
-  } catch {
-    return false;
-  }
-  return false;
-}
-
 async function acquireLock(): Promise<void> {
   try {
     state.lock = (await navigator.wakeLock?.request('screen')) ?? null;
@@ -172,7 +161,7 @@ async function logSet(m: Model, c: Card, d: Draft): Promise<void> {
   await db.put('sets', set);
   state.drafts.delete(we.id);
   if (rest) void startRest(set.id, rest, now);
-  snack(`Set ${c.sets.length + 1} logged`, 'Undo', () => void deleteSet(set, true));
+  snack(`Set ${c.sets.length + 1} logged`, 'Undo', () => void deleteSet(set, true), 4000);
   await refresh();
 }
 
@@ -509,7 +498,4 @@ export async function showWorkout(id: Id, onExit: () => void): Promise<void> {
   const m = await loadModel();
   if (m.workout.status === 'in_progress' && !m.ro) void acquireLock();
   render(m);
-  if (m.cards.length > 1 && !m.ro && !tipSeen('superset')) {
-    snack('Tip: tap ⛓ on an exercise to superset it with the one below', undefined, undefined, 9000);
-  }
 }
