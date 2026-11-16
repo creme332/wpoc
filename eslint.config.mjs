@@ -30,4 +30,9 @@ export default tseslint.config(
     files: ['**/*.mjs'],
     languageOptions: { globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly' } },
   },
+  {
+    // Playwright callbacks run inside the browser page.
+    files: ['scripts/screenshot.mjs'],
+    languageOptions: { globals: { document: 'readonly', innerHeight: 'readonly' } },
+  },
 );

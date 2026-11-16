@@ -39,7 +39,7 @@ Run typecheck and tests before declaring work done.
 - In viewer mode every write throws; views must hide write controls when `db.inViewer()`.
 
 ## Agents (`.claude/agents/`)
-- `ui-reviewer`: phone UI/UX review as designer + calisthenics athlete; runs `npm run shots` (Playwright, devDependency, writes `.claude/screenshots/`)
+- `ui-reviewer`: phone UI/UX review as designer + calisthenics athlete; runs `npm run shots` (Playwright devDependency; crawls the app and screenshots every reachable screen automatically, writes `.claude/screenshots/` + `manifest.json`; no per-screen upkeep)
 - `code-reviewer`: diff review against these rules; `data-domain-auditor`: PR/load/backup/migration invariants; `docs-sync-checker`: docs vs code drift
 - All are report-only. `npm run shots` needs `npx playwright install chromium` once.
 
