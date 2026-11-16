@@ -30,12 +30,12 @@ Requires Node 22+.
 
 ```sh
 npm install
-npm run dev        # http://localhost:8080
+npm run dev        # http://localhost:9999
 ```
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Build, watch and serve `dist/` on port 8080 |
+| `npm run dev` | Build, watch and serve `dist/` on port 9999 |
 | `npm run build` | Production build into `dist/` |
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run lint` | ESLint (includes security rules) |

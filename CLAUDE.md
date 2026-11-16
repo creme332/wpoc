@@ -5,7 +5,7 @@ Local-first, installable PWA for logging weighted calisthenics. Product promise:
 Status: all plan phases are implemented but unproven in real gym use. Keep UI changes small and driven by real feedback on logging speed. See `docs/PLAN.md`.
 
 ## Commands
-- `npm run dev`: build + watch + serve `dist/` at http://localhost:8080
+- `npm run dev`: build + watch + serve `dist/` at http://localhost:9999
 - `npm run build`: production build into `dist/` (esbuild; `app.js`, `sw.js`, static files)
 - `npm run typecheck`: `tsc` (no emit)
 - `npm run lint`: ESLint (bans innerHTML/eval etc.); `npm run check` runs typecheck + lint + test + build

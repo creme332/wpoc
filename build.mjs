@@ -25,7 +25,7 @@ const ctx = await esbuild.context({
 if (serve) {
   await ctx.watch();
   for (const f of statics) watch(f, () => void copyStatics());
-  const { port } = await ctx.serve({ servedir: 'dist', port: 8080 });
+  const { port } = await ctx.serve({ servedir: 'dist', port: 9999 });
   console.log(`Serving http://localhost:${port}`);
 } else {
   await ctx.rebuild();
