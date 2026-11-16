@@ -81,3 +81,15 @@ export function localDate(ts: number = Date.now()): string {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+export const EXERCISE_GROUPS = ['Weighted', 'Assisted', 'Bodyweight', 'Timed', 'Archived'] as const;
+export type ExerciseGroup = (typeof EXERCISE_GROUPS)[number];
+
+/** Library grouping derived from how the exercise is tracked (no extra stored field). */
+export function exerciseGroup(e: Exercise): ExerciseGroup {
+  if (e.archived) return 'Archived';
+  if (e.loadMode === 'assisted') return 'Assisted';
+  if (e.loadMode === 'added') return 'Weighted';
+  if (e.tracks.duration && !e.tracks.reps) return 'Timed';
+  return 'Bodyweight';
+}
