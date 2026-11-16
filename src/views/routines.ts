@@ -1,6 +1,7 @@
 import * as db from '../db.ts';
 import { byId, h, mount, snack } from '../dom.ts';
 import { EXERCISE_GROUPS, exerciseGroup } from '../logic.ts';
+import { buildIndex, search as fuzzy } from '../search.ts';
 import { live } from '../sessions.ts';
 import { newExercise } from '../seed.ts';
 import type { Exercise, Id, LoadMode, Prescription, Routine, RoutineExercise } from '../types.ts';
@@ -171,11 +172,11 @@ async function editRoutine(id?: Id): Promise<void> {
 
 export async function showExercises(): Promise<void> {
   const exercises = live(await db.getAll('exercises')).sort((a, b) => a.name.localeCompare(b.name));
+  const index = buildIndex(exercises, (e) => e.name);
   const list = h('div');
   const search = h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises' });
   const render = (): void => {
-    const q = search.value.trim().toLowerCase();
-    const shown = exercises.filter((e) => e.name.toLowerCase().includes(q));
+    const shown = fuzzy(index, search.value);
     if (shown.length === 0) return mount(list, h('p', { class: 'sub' }, 'No matching exercises'));
     mount(list, ...EXERCISE_GROUPS.map((g) => {
       const items = shown.filter((e) => exerciseGroup(e) === g);
