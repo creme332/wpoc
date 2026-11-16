@@ -36,9 +36,9 @@ test('routine exercises reference real records, have sequential order and sane r
   }
 });
 
-test('modelling: assisted, unilateral, weighted wall sit', () => {
+test('modelling: assisted, unilateral, wall sit', () => {
   const by = (name: string) => d.exercises.find((e) => e.name === name);
   assert.equal(by('Reverse Nordic curl (band-assisted)')?.loadMode, 'assisted');
   assert.equal(by('Pistol squat')?.unilateral, true);
-  assert.deepEqual(by('Weighted wall sit')?.tracks, { load: true, reps: false, duration: true });
+  assert.deepEqual(by('Wall sit')?.tracks, { load: true, reps: false, duration: true });
 });
