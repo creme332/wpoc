@@ -38,6 +38,11 @@ Run typecheck and tests before declaring work done.
 - Anything that reads user files must go through `parseBackup` (validate first, write after, snapshot before).
 - In viewer mode every write throws; views must hide write controls when `db.inViewer()`.
 
+## Agents (`.claude/agents/`)
+- `ui-reviewer`: phone UI/UX review as designer + calisthenics athlete; runs `npm run shots` (Playwright, devDependency, writes `.claude/screenshots/`)
+- `code-reviewer`: diff review against these rules; `data-domain-auditor`: PR/load/backup/migration invariants; `docs-sync-checker`: docs vs code drift
+- All are report-only. `npm run shots` needs `npx playwright install chromium` once.
+
 ## Scope discipline
 Out of scope unless the user asks: automated progression suggestions, plate calculator, backup encryption, derived rest averages, sync server/accounts, lb units. UI work is judged by taps per set and one-handed use at the gym.
 
