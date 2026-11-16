@@ -37,6 +37,9 @@ export function setBeepEnabled(on: boolean): void {
 function unlockAudio(): void {
   if (!beepEnabled()) return;
   try {
+    // iOS 17+: 'playback' uses media volume and ignores the silent switch.
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
     audio ??= new AudioContext();
     void audio.resume();
   } catch {
@@ -52,9 +55,11 @@ function beep(): void {
     const t = ctx.currentTime + i * 0.25;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.frequency.value = 880;
+    // Square wave at ~2 kHz at full gain: loudest/most audible output a phone speaker can make.
+    osc.type = 'square';
+    osc.frequency.value = 2000;
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(1, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
     osc.connect(gain).connect(ctx.destination);
     osc.start(t);
