@@ -25,12 +25,17 @@ interface ExerciseDef {
   mode: LoadMode;
   /** system load includes bodyweight */
   bw: boolean;
-  /** 'time' = tracked in seconds, no reps */
-  kind?: 'time';
+  /** 'time' = tracked in seconds, no reps; 'both' = reps and seconds */
+  kind?: 'time' | 'both';
   unilateral?: boolean;
 }
 
 const EX = {
+  'Gymnastic bridge': { mode: 'none', bw: false, kind: 'time' },
+  'Middle split': { mode: 'none', bw: false, kind: 'time' },
+  'Pancake stretch': { mode: 'none', bw: false, kind: 'time' },
+  'Front split': { mode: 'none', bw: false, kind: 'time', unilateral: true },
+  'Skin the cat': { mode: 'none', bw: false, kind: 'both' },
   'Jump rope': { mode: 'none', bw: false, kind: 'time' },
   'Pull-up': { mode: 'added', bw: true },
   'Ring rows': { mode: 'added', bw: true },
@@ -120,6 +125,17 @@ const ROUTINES: { name: string; notes: string; rows: Row[] }[] = [
       ['Lateral raises', 2, 12, 20, 5, 60],
     ],
   },
+  {
+    name: 'Flexibility',
+    notes: 'Rest-day mobility. Holds are in seconds; note depth in the set note.',
+    rows: [
+      ['Gymnastic bridge', 2, 20, 45, undefined, 45],
+      ['Front split', 2, 30, 60, undefined, 30],
+      ['Middle split', 2, 30, 60, undefined, 30],
+      ['Pancake stretch', 2, 30, 60, undefined, 30],
+      ['Skin the cat', 2, 3, 5, undefined, 60],
+    ],
+  },
 ];
 
 export interface Defaults {
@@ -135,9 +151,8 @@ export function buildDefaults(newId: () => string, now: number): Defaults {
     let ex = exercises.get(name);
     if (!ex) {
       const def: ExerciseDef = EX[name];
-      const time = def.kind === 'time';
       ex = makeExercise(
-        { name, loadMode: def.mode, bodyweightRelevant: def.bw, reps: !time, duration: time, unilateral: def.unilateral },
+        { name, loadMode: def.mode, bodyweightRelevant: def.bw, reps: def.kind !== 'time', duration: def.kind !== undefined, unilateral: def.unilateral },
         newId(),
         now,
       );
