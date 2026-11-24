@@ -62,6 +62,7 @@ erDiagram
         number durationSeconds "optional"
         number rpe "optional"
         SetType setType "warmup | working | backoff | drop | failure"
+        Side side "left | right, optional, unilateral exercises only"
         number completedAt
         string note "optional"
         number restTargetSeconds "only if timer used"
@@ -108,7 +109,7 @@ erDiagram
 Copied prescription plus `exerciseName` (snapshot so history stays readable after a rename), `order`, `notes`.
 
 ## SetRecord
-`workoutExerciseId`, `order`, `externalLoadKg` (signed), `reps?`, `durationSeconds?`, `rpe?`, `setType` (`warmup` | `working` | `backoff` | `drop` | `failure`), `completedAt`, `note?`, and rest fields `restTargetSeconds?`, `restStartedAt?`, `restEndedAt?`.
+`workoutExerciseId`, `order`, `externalLoadKg` (signed), `reps?`, `durationSeconds?`, `rpe?`, `setType` (`warmup` | `working` | `backoff` | `drop` | `failure`), `side?` (`left` | `right`; set only for `unilateral` exercises, one set = one side done once, PRs and pre-fill are per side), `completedAt`, `note?`, and rest fields `restTargetSeconds?`, `restStartedAt?`, `restEndedAt?`.
 
 Rest fields exist only when the rest timer was used; rest is never derived from set timestamps.
 

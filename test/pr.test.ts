@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { epley, prSummary, sessionPrs, setMetrics, type SessionSets } from '../src/pr.ts';
+import { epley, prSummary, sessionPrs, sessionPrsPerSide, setMetrics, type SessionSets } from '../src/pr.ts';
 import { exerciseSeries, movingAverage, volumeKg } from '../src/stats.ts';
 import type { Exercise, SetRecord } from '../src/types.ts';
 
@@ -86,4 +86,13 @@ test('moving average over a trailing 7-day window', () => {
   ]);
   assert.equal(ma[1]!.kg, 81);
   assert.equal(ma[2]!.kg, 90);
+});
+
+test('unilateral PRs are tracked per side', () => {
+  const pistol: Exercise = { ...pullUp, unilateral: true, bodyweightRelevant: false };
+  const prior = [session('a', 1, 80, [set(10, 6, { side: 'left' }), set(10, 4, { side: 'right' })])];
+  const now = session('b', 2, 80, [set(10, 5, { side: 'left' }), set(10, 5, { side: 'right' })]);
+  const labels = sessionPrsPerSide(pistol, prior, now).map((p) => p.label);
+  assert.ok(labels.some((l) => l.startsWith('Right:') && l.includes('5 reps')));
+  assert.ok(!labels.some((l) => l.startsWith('Left:') && l.includes('reps')));
 });

@@ -1,4 +1,4 @@
-import type { Exercise, SetRecord, WorkoutExercise } from './types.ts';
+import type { Exercise, SetRecord, Side, WorkoutExercise } from './types.ts';
 import { displayLoad, fmtNum } from './units.ts';
 
 /** Editable values for the next set. `load` is in kg (positive for assistance). */
@@ -7,6 +7,7 @@ export interface Draft {
   reps: number;
   dur: number;
   warmup: boolean;
+  side?: Side;
   note?: string;
   editingSetId?: string;
 }
@@ -22,25 +23,38 @@ export function totalLoadKg(
 
 const isWorking = (s: SetRecord): boolean => s.setType !== 'warmup';
 
+/** Unilateral exercises alternate: left first, then the opposite of the last logged set. */
+export const nextSide = (logged: SetRecord[]): Side =>
+  logged[logged.length - 1]?.side === 'left' ? 'right' : 'left';
+
 /**
  * Pre-fill for the next set: last working set logged in this workout, else the first working set
- * of the most recent previous session, else the prescription.
+ * of the most recent previous session, else the prescription. Unilateral exercises look only at
+ * the draft's side (default: the side not logged last), falling back to sets without a side.
  */
 export function suggestDraft(
   ex: Exercise,
   we: WorkoutExercise,
   logged: SetRecord[],
   prev: SetRecord[][],
+  side?: Side,
 ): Draft {
-  const lastLogged = [...logged].reverse().find(isWorking);
-  const base = lastLogged ?? prev[0]?.find(isWorking);
+  const s = ex.unilateral ? (side ?? nextSide(logged)) : undefined;
+  const pick = (sets: SetRecord[] | undefined): SetRecord | undefined => {
+    const w = sets?.filter(isWorking);
+    return s ? (w?.find((x) => x.side === s) ?? w?.find((x) => x.side === undefined)) : w?.[0];
+  };
+  const lastLogged = s ? pick([...logged].reverse()) : [...logged].reverse().find(isWorking);
+  const base = lastLogged ?? prev.map(pick).find((x) => x !== undefined);
   const durationOnly = ex.tracks.duration && !ex.tracks.reps;
+  const sideField = s ? { side: s } : {};
   if (base) {
     return {
       load: Math.abs(displayLoad(base.externalLoadKg)),
       reps: base.reps ?? we.repMin ?? 5,
       dur: base.durationSeconds ?? (durationOnly ? (we.repMin ?? 30) : 30),
       warmup: false,
+      ...sideField,
     };
   }
   return {
@@ -48,6 +62,7 @@ export function suggestDraft(
     reps: we.repMin ?? 5,
     dur: durationOnly ? (we.repMin ?? 30) : 30,
     warmup: false,
+    ...sideField,
   };
 }
 
@@ -59,7 +74,8 @@ export function fmtSet(ex: Exercise, s: SetRecord): string {
   }
   if (ex.tracks.reps && s.reps !== undefined) parts.push(parts.length ? `× ${s.reps}` : `${s.reps} reps`);
   if (ex.tracks.duration && s.durationSeconds !== undefined) parts.push(`${s.durationSeconds}s`);
-  return parts.join(' ') || '-';
+  const text = parts.join(' ') || '-';
+  return s.side ? `${text} ${s.side === 'left' ? 'L' : 'R'}` : text;
 }
 
 export function fmtPrescription(we: WorkoutExercise, ex: Exercise): string {

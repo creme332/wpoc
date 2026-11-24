@@ -1,5 +1,5 @@
 import { totalLoadKg } from './logic.ts';
-import type { Exercise, SetRecord } from './types.ts';
+import { type Exercise, type SetRecord, type Side, SIDES } from './types.ts';
 
 /** One past (or current) session of a single exercise. */
 export interface SessionSets {
@@ -130,4 +130,15 @@ export function sessionPrs(ex: Exercise, prior: SessionSets[], current: SessionS
     }
   }
   return prs;
+}
+
+/** The same sessions, keeping only sets logged on one side (unilateral exercises). */
+export const sideOnly = (sessions: SessionSets[], side: Side | undefined): SessionSets[] =>
+  sessions.map((x) => ({ ...x, sets: x.sets.filter((s) => s.side === side) }));
+
+/** PRs compared per side, so the stronger leg never hides progress on the weaker one. */
+export function sessionPrsPerSide(ex: Exercise, prior: SessionSets[], current: SessionSets): Pr[] {
+  return [undefined, ...SIDES].flatMap((side) =>
+    sessionPrs(ex, sideOnly(prior, side), sideOnly([current], side)[0] ?? current).map((p) =>
+      side ? { ...p, label: `${side === 'left' ? 'Left' : 'Right'}: ${p.label}` } : p));
 }

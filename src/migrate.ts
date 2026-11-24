@@ -1,10 +1,13 @@
 import type { RawStores } from './validate.ts';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** MIGRATIONS[n] upgrades stores from schema n to n + 1. Migrations must never delete user data. */
 export type Migration = (stores: RawStores) => RawStores;
-export const MIGRATIONS: Record<number, Migration> = {};
+export const MIGRATIONS: Record<number, Migration> = {
+  // v2 adds the optional SetRecord.side; existing sets simply have none.
+  1: (stores) => stores,
+};
 
 export function migrateStores(
   stores: RawStores,

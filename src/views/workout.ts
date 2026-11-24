@@ -2,12 +2,12 @@ import * as db from '../db.ts';
 import { byId, h, mount, snack } from '../dom.ts';
 import { type Draft, fmtDate, fmtPrescription, fmtSet, suggestDraft } from '../logic.ts';
 import { setNavVisible } from '../nav.ts';
-import { type Pr, sessionPrs } from '../pr.ts';
+import { type Pr, sessionPrsPerSide } from '../pr.ts';
 import { cancelRest, endRest, startRest } from '../rest.ts';
 import { newExercise } from '../seed.ts';
 import { exerciseSessions, live } from '../sessions.ts';
 import { volumeKg } from '../stats.ts';
-import type { Exercise, Id, LoadMode, SetRecord, Workout, WorkoutExercise } from '../types.ts';
+import type { Exercise, Id, LoadMode, SetRecord, Side, Workout, WorkoutExercise } from '../types.ts';
 import { fmtClock, fmtNum, roundKg, stepFor } from '../units.ts';
 
 interface PrevSession {
@@ -134,6 +134,7 @@ async function logSet(m: Model, c: Card, d: Draft): Promise<void> {
   const base = {
     externalLoadKg: ex.tracks.load ? sign * roundKg(d.load) : 0,
     setType: d.warmup ? ('warmup' as const) : ('working' as const),
+    ...(ex.unilateral && d.side ? { side: d.side } : {}),
     ...(ex.tracks.reps ? { reps: d.reps } : {}),
     ...(ex.tracks.duration ? { durationSeconds: d.dur } : {}),
     ...(d.note ? { note: d.note } : {}),
@@ -256,6 +257,19 @@ function renderCard(m: Model, c: Card, index: number): HTMLElement {
     },
   }, 'Warm-up');
 
+  const sideBtn = (side: Side): HTMLElement => h('button', {
+    type: 'button',
+    class: 'chip',
+    'aria-pressed': String(d.side === side),
+    onclick: () => {
+      if (d.side === side) return;
+      state.drafts.set(we.id, editing
+        ? { ...d, side }
+        : { ...suggestDraft(ex, we, c.sets, c.prev.map((p) => p.sets), side), warmup: d.warmup, ...(d.note ? { note: d.note } : {}) });
+      void refresh();
+    },
+  }, side === 'left' ? 'Left' : 'Right');
+
   const noteInput = h('input', { type: 'text', maxlength: '200', placeholder: 'Set note', 'aria-label': 'Set note', value: d.note ?? '' });
   noteInput.addEventListener('input', () => (d.note = noteInput.value));
 
@@ -295,6 +309,7 @@ function renderCard(m: Model, c: Card, index: number): HTMLElement {
               reps: s.reps ?? 0,
               dur: s.durationSeconds ?? 0,
               warmup: s.setType === 'warmup',
+              ...(s.side ? { side: s.side } : {}),
               note: s.note ?? '',
               editingSetId: s.id,
             });
@@ -307,6 +322,7 @@ function renderCard(m: Model, c: Card, index: number): HTMLElement {
     ro ? (we.notes ? h('p', { class: 'sub' }, we.notes) : null) : [
       h('details', { class: 'note' }, h('summary', null, we.notes ? 'Exercise notes •' : 'Exercise notes'), exNotes),
       h('div', { class: 'draft' },
+        ex.unilateral ? h('div', { class: 'draft-actions' }, sideBtn('left'), sideBtn('right')) : null,
         h('div', { class: 'steppers' }, steppers),
         h('details', { class: 'note' }, h('summary', null, 'Set note'), noteInput),
         h('div', { class: 'draft-actions' },
@@ -393,7 +409,7 @@ export async function showSummary(m: Model): Promise<void> {
   for (const c of m.cards) {
     if (c.sets.length === 0) continue;
     const prior = (await exerciseSessions(c.ex.id, w.id)).filter((s) => s.startedAt < w.startedAt);
-    prs.set(c.we.id, sessionPrs(c.ex, prior, { workoutId: w.id, startedAt: w.startedAt, bodyweightKg: w.bodyweightKg, sets: c.sets }));
+    prs.set(c.we.id, sessionPrsPerSide(c.ex, prior, { workoutId: w.id, startedAt: w.startedAt, bodyweightKg: w.bodyweightKg, sets: c.sets }));
     volume += volumeKg(c.ex, w.bodyweightKg, c.sets);
   }
   const working = m.cards.reduce((n, c) => n + c.sets.filter((s) => s.setType !== 'warmup').length, 0);
