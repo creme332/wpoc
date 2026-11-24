@@ -12,7 +12,7 @@ const row = (cells: (string | number | boolean | undefined)[]): string => cells.
 const live = <T extends { deletedAt?: number }>(xs: T[]): T[] => xs.filter((x) => x.deletedAt === undefined);
 
 export const SETS_HEADER = [
-  'date', 'workout_id', 'workout_status', 'routine', 'exercise_order', 'exercise', 'set_order', 'set_type',
+  'date', 'workout_id', 'workout_status', 'routine', 'exercise_order', 'exercise', 'set_order', 'set_type', 'side',
   'external_load_kg', 'bodyweight_kg', 'total_load_kg', 'reps', 'duration_s', 'rpe', 'note',
   'rest_target_s', 'rest_measured_s', 'completed_at',
 ];
@@ -38,7 +38,7 @@ export function setsCsv(s: Stores): string {
       key: [w.startedAt, we.order, set.order],
       line: row([
         localDate(w.startedAt), w.id, w.status, w.routineId ? routines.get(w.routineId) : undefined,
-        we.order + 1, we.exerciseName, set.order, set.setType, set.externalLoadKg, w.bodyweightKg,
+        we.order + 1, we.exerciseName, set.order, set.setType, set.side, set.externalLoadKg, w.bodyweightKg,
         Number(total.toFixed(3)), set.reps, set.durationSeconds, set.rpe, set.note,
         set.restTargetSeconds, measured, new Date(set.completedAt).toISOString(),
       ]),

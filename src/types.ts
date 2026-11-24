@@ -7,6 +7,8 @@ export interface Base {
 }
 
 export type LoadMode = 'added' | 'assisted' | 'none';
+export type Side = 'left' | 'right';
+export const SIDES: Side[] = ['left', 'right'];
 export type SetType = 'warmup' | 'working' | 'backoff' | 'drop' | 'failure';
 export type WorkoutStatus = 'planned' | 'in_progress' | 'completed' | 'abandoned';
 
@@ -75,6 +77,8 @@ export interface SetRecord extends Base {
   durationSeconds?: number;
   rpe?: number;
   setType: SetType;
+  /** only for unilateral exercises: one set = one side done once */
+  side?: Side;
   completedAt: number;
   note?: string;
   /** rest fields are only written when the rest timer was actually used */

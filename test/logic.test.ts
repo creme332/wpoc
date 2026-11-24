@@ -75,3 +75,20 @@ test('exerciseGroup derives library group', async () => {
   assert.equal(exerciseGroup({ ...ex, loadMode: 'none', tracks: { load: false, reps: true, duration: false } }), 'Bodyweight');
   assert.equal(exerciseGroup({ ...ex, loadMode: 'none', tracks: { load: false, reps: false, duration: true } }), 'Timed');
 });
+
+test('unilateral draft alternates sides and pre-fills each side from its own history', () => {
+  const uni: Exercise = { ...ex, unilateral: true };
+  const prev = [[set({ externalLoadKg: 10, reps: 6, side: 'left' }), set({ externalLoadKg: 10, reps: 4, side: 'right' })]];
+  assert.deepEqual(suggestDraft(uni, we, [], prev), { load: 10, reps: 6, dur: 30, warmup: false, side: 'left' });
+  assert.equal(suggestDraft(uni, we, [], prev, 'right').reps, 4);
+  const logged = [set({ externalLoadKg: 12.5, reps: 5, side: 'left' })];
+  const next = suggestDraft(uni, we, logged, prev);
+  assert.equal(next.side, 'right');
+  assert.equal(next.reps, 4); // right side's last session, not the left set just logged
+  assert.equal(suggestDraft(uni, we, logged, prev, 'left').load, 12.5);
+  assert.equal(suggestDraft(ex, we, [], prev).side, undefined);
+});
+
+test('fmtSet marks the side', () => {
+  assert.equal(fmtSet(ex, set({ externalLoadKg: 10, reps: 5, side: 'right' })), '+10kg × 5 R');
+});

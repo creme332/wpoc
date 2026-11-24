@@ -85,6 +85,7 @@ const SPECS: Record<keyof Stores, Record<string, Field>> = {
     durationSeconds: opt(num(0, 86_400)),
     rpe: opt(num(0, 10)),
     setType: req(oneOf('warmup', 'working', 'backoff', 'drop', 'failure')),
+    side: opt(oneOf('left', 'right')),
     completedAt: req(ts),
     note: opt(str(2000)),
     restTargetSeconds: opt(num(0, 7200)),

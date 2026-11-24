@@ -11,13 +11,13 @@ Data tab, **Export backup (JSON)** (also on the Train screen).
 
 The app shows the last backup date and turns amber after 7 days without one. Keep several dated files; each is a restore point. Putting the backup folder in Drive/Syncthing, or under git, gives you version history for free.
 
-**Export CSV** produces two files: sets (one row per set with date, exercise, set type, external load, bodyweight, total load, reps, duration, RPE, notes, rest) and bodyweight. Open them in any spreadsheet.
+**Export CSV** produces two files: sets (one row per set with date, exercise, set type, side, external load, bodyweight, total load, reps, duration, RPE, notes, rest) and bodyweight. Open them in any spreadsheet.
 
 ## Format
 ```json
 {
   "app": "workout-poc",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "exportedAt": 1731500000000,
   "stores": {
     "exercises": [], "routines": [], "routineExercises": [],

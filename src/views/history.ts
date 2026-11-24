@@ -3,9 +3,10 @@ import { byId, h, mount } from '../dom.ts';
 import { fmtDate, fmtSet } from '../logic.ts';
 import { go } from '../nav.ts';
 import { lineChart } from '../chart.ts';
-import { prSummary } from '../pr.ts';
+import { prSummary, sideOnly } from '../pr.ts';
 import { exerciseSessions, live } from '../sessions.ts';
 import { exerciseSeries } from '../stats.ts';
+import { SIDES, type Side } from '../types.ts';
 import { fmtClock, fmtNum } from '../units.ts';
 import { showWorkout } from './workout.ts';
 
@@ -60,33 +61,42 @@ async function showExerciseDetail(id: string): Promise<void> {
   const ex = await db.get('exercises', id);
   if (!ex) return;
   const sessions = await exerciseSessions(id);
-  const prs = prSummary(ex, sessions);
-  const series = exerciseSeries(ex, sessions);
   const line = (label: string, v: number | undefined, unit: string): HTMLElement | null =>
     v === undefined ? null : h('li', null, h('span', null, label), h('strong', null, `${fmtNum(v)} ${unit}`));
+  const sided = SIDES.filter((sd) => sessions.some((x) => x.sets.some((s) => s.side === sd)));
+  const groups = sided.length ? sided : [undefined];
+  const title = (g: Side | undefined, t: string): string => (g ? `${g === 'left' ? 'Left' : 'Right'} · ${t}` : t);
+  const perSide = groups.flatMap((g) => {
+    const part = g || sided.length ? sideOnly(sessions, g) : sessions;
+    const prs = prSummary(ex, part);
+    const series = exerciseSeries(ex, part);
+    return [
+      h('section', { class: 'card' },
+        h('h2', null, title(g, 'Personal records')),
+        sessions.length === 0 ? h('p', { class: 'sub' }, 'No completed sessions yet.') : h('ul', { class: 'kv' },
+          line(ex.loadMode === 'assisted' ? 'Lowest assistance' : 'Added weight', prs.added === undefined ? undefined : Math.abs(prs.added), 'kg'),
+          line('Total load', prs.total, 'kg'),
+          line('Est. 1RM (total load)', prs.e1rm, 'kg'),
+          line('Longest hold', prs.hold, 's'),
+          prs.repsAtLoad.map((r) => line(`Reps at ${r.loadKg === 0 ? 'bodyweight' : `${r.loadKg > 0 ? '+' : ''}${fmtNum(r.loadKg)} kg`}`, r.reps, 'reps')),
+        ),
+      ),
+      h('section', { class: 'card' },
+        h('h2', null, title(g, series.metric)),
+        series.points.length === 0
+          ? h('p', { class: 'sub' }, 'Not enough data yet.')
+          : lineChart(series.points.map((p) => ({ x: p.t, y: p.value })), {
+              label: `${series.metric} over time for ${ex.name}${g ? ` (${g})` : ''}`, fmtX: fmtDay, fmtY: (y) => fmtNum(y),
+            }),
+      ),
+    ];
+  });
   mount(app(),
     h('header', { class: 'bar' },
       h('button', { type: 'button', class: 'icon', 'aria-label': 'Back', onclick: () => void showHistory('exercises') }, '‹'),
       h('div', { class: 'bar-title' }, h('strong', null, ex.name), h('span', { class: 'elapsed' }, `${sessions.length} sessions`)),
     ),
-    h('section', { class: 'card' },
-      h('h2', null, 'Personal records'),
-      sessions.length === 0 ? h('p', { class: 'sub' }, 'No completed sessions yet.') : h('ul', { class: 'kv' },
-        line(ex.loadMode === 'assisted' ? 'Lowest assistance' : 'Added weight', prs.added === undefined ? undefined : Math.abs(prs.added), 'kg'),
-        line('Total load', prs.total, 'kg'),
-        line('Est. 1RM (total load)', prs.e1rm, 'kg'),
-        line('Longest hold', prs.hold, 's'),
-        prs.repsAtLoad.map((r) => line(`Reps at ${r.loadKg === 0 ? 'bodyweight' : `${r.loadKg > 0 ? '+' : ''}${fmtNum(r.loadKg)} kg`}`, r.reps, 'reps')),
-      ),
-    ),
-    h('section', { class: 'card' },
-      h('h2', null, series.metric),
-      series.points.length === 0
-        ? h('p', { class: 'sub' }, 'Not enough data yet.')
-        : lineChart(series.points.map((p) => ({ x: p.t, y: p.value })), {
-            label: `${series.metric} over time for ${ex.name}`, fmtX: fmtDay, fmtY: (y) => fmtNum(y),
-          }),
-    ),
+    perSide,
     h('h2', null, 'Sessions'),
     [...sessions].reverse().slice(0, 30).map((s) =>
       h('section', { class: 'card' },
