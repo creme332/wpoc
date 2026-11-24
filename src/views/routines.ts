@@ -195,6 +195,7 @@ export async function showExercises(): Promise<void> {
     list,
   );
   render();
+  window.scrollTo(0, 0); // keep the search box in view; scroll position carries over from the previous screen
 }
 
 async function editExercise(id?: Id): Promise<void> {
