@@ -44,6 +44,8 @@ npm run dev        # http://localhost:9999
 
 Wake lock, install and offline need a secure context: `localhost` or HTTPS. To use it on your phone, deploy `dist/` to any static host (a manual GitHub Pages workflow is included). The host serves code only; your data never leaves the device.
 
+**Branches:** day-to-day work goes to `dev`; CI runs on `dev` and `main` but nothing deploys from `dev`. To release, merge `dev` into `main` (PR, CI must be green); production deploys from `main`.
+
 ## Your data
 Your data exists only on this device until you export a backup. See [docs/BACKUP_AND_RESTORE.md](docs/BACKUP_AND_RESTORE.md).
 

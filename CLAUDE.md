@@ -47,4 +47,4 @@ Run typecheck and tests before declaring work done.
 Out of scope unless the user asks: automated progression suggestions, plate calculator, backup encryption, derived rest averages, sync server/accounts, lb units. UI work is judged by taps per set and one-handed use at the gym.
 
 ## Git
-Do not commit or push unless asked. Default branch is `main`.
+Do not commit or push unless asked. Work happens on `dev` (default branch); `main` is the release branch, updated only by manually merging `dev` (CI `check` must pass). No deploy from `dev`.
