@@ -48,6 +48,10 @@ TypeScript (strict, ES modules) bundled by esbuild into `dist/app.js` and `dist/
 - **Viewer mode:** `db.setViewer(stores)` swaps reads to the parsed backup and makes every write throw; nav is limited to History/Body/Data.
 - **Updates:** a new service worker waits; the app shows "Update available" and only swaps when you tap Reload.
 
+## Branching and deploys
+- `dev` is the default branch for daily commits. CI (`.github/workflows/ci.yml`) runs on pushes and PRs to `dev` and `main`; no deploy is triggered from `dev`.
+- Release = manually merge `dev` into `main` (PR; the `check` job must pass). Production deploys from `main` (Vercel). `deploy.yml` is a manual GitHub Pages option.
+
 ## Security model
 See [SECURITY.md](SECURITY.md). In short: strict CSP with `connect-src 'none'`, no `innerHTML`, no third-party code, validated imports.
 
