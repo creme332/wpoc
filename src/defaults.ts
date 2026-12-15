@@ -144,10 +144,27 @@ export interface Defaults {
   routineExercises: RoutineExercise[];
 }
 
+/** Names of every built-in routine. */
+export const DEFAULT_ROUTINE_NAMES: string[] = ROUTINES.map((r) => r.name);
+
+/** Built-in routines that shipped before `seededRoutines` meta existed; treated as already offered. */
+export const LEGACY_SEEDED: string[] = ['Back + Triceps', 'Abs', 'Leg', 'Chest + Biceps + Shoulders'];
+
+export interface DefaultsOptions {
+  /** Existing exercises: reused by name instead of duplicated, and not returned. */
+  existing?: Exercise[];
+  /** Routine names to leave out (already offered or already present). */
+  skipRoutines?: Iterable<string>;
+}
+
 /** The built-in first-run library and routines (weighted calisthenics split). */
-export function buildDefaults(newId: () => string, now: number): Defaults {
+export function buildDefaults(newId: () => string, now: number, opts: DefaultsOptions = {}): Defaults {
   const exercises = new Map<ExName, Exercise>();
+  const reused = new Map<string, Exercise>((opts.existing ?? []).filter((e) => e.deletedAt === undefined).map((e) => [e.name, e]));
+  const skip = new Set(opts.skipRoutines ?? []);
   const get = (name: ExName): Exercise => {
+    const old = reused.get(name);
+    if (old) return old;
     let ex = exercises.get(name);
     if (!ex) {
       const def: ExerciseDef = EX[name];
@@ -164,6 +181,7 @@ export function buildDefaults(newId: () => string, now: number): Defaults {
   const routines: Routine[] = [];
   const routineExercises: RoutineExercise[] = [];
   for (const r of ROUTINES) {
+    if (skip.has(r.name)) continue;
     const routine: Routine = { id: newId(), updatedAt: now, name: r.name, notes: r.notes };
     routines.push(routine);
     r.rows.forEach(([name, sets, min, max, kg, rest], order) => {

@@ -1,7 +1,7 @@
 import * as db from './db.ts';
 import { byId, h, mount, snack } from './dom.ts';
 import { go, register } from './nav.ts';
-import { seedIfEmpty } from './seed.ts';
+import { seedDefaults } from './seed.ts';
 import { dailySnapshot } from './snapshots.ts';
 import { showBody } from './views/body.ts';
 import { showHistory } from './views/history.ts';
@@ -76,7 +76,7 @@ async function boot(): Promise<void> {
     registerServiceWorker();
     return blockApp('Update needed', UPDATE_NEEDED);
   }
-  await seedIfEmpty();
+  await seedDefaults();
   void navigator.storage?.persist?.();
   registerServiceWorker();
   void dailySnapshot().catch(reportError);

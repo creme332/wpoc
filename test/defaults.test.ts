@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDefaults } from '../src/defaults.ts';
+import { buildDefaults, DEFAULT_ROUTINE_NAMES, LEGACY_SEEDED } from '../src/defaults.ts';
 
 let n = 0;
 const d = buildDefaults(() => `id-${n++}`, 1);
@@ -44,4 +44,20 @@ test('modelling: assisted, unilateral, wall sit', () => {
   assert.deepEqual(by('Middle split')?.tracks, { load: false, reps: false, duration: true });
   assert.deepEqual(by('Skin the cat')?.tracks, { load: false, reps: true, duration: true });
   assert.deepEqual(by('Wall sit')?.tracks, { load: true, reps: false, duration: true });
+});
+
+test('top-up: legacy installs only get Flexibility, reusing existing exercises', () => {
+  const existing = d.exercises.filter((e) => e.name === 'Front split');
+  let m = 0;
+  const t = buildDefaults(() => `top-${m++}`, 2, { existing, skipRoutines: LEGACY_SEEDED });
+  assert.deepEqual(t.routines.map((r) => r.name), ['Flexibility']);
+  assert.ok(!t.exercises.some((e) => e.name === 'Front split'));
+  assert.ok(t.routineExercises.some((x) => x.exerciseId === existing[0]?.id));
+  const ids = [...t.exercises, ...t.routines, ...t.routineExercises].map((x) => x.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('top-up: nothing when everything was offered', () => {
+  const t = buildDefaults(() => 'x', 2, { skipRoutines: DEFAULT_ROUTINE_NAMES });
+  assert.equal(t.routines.length + t.exercises.length + t.routineExercises.length, 0);
 });

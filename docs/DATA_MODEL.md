@@ -91,7 +91,7 @@ erDiagram
 | `workoutExercises` | `id` | `workoutId`, `exerciseId` | Exercise in a session, with a copied prescription |
 | `sets` | `id` | `workoutExerciseId` | Logged sets |
 | `bodyweight` | `id` (= `YYYY-MM-DD`) | | Daily bodyweight |
-| `meta` | `key` | | `bodyweightKg`, `lastBackupAt` |
+| `meta` | `key` | | `bodyweightKg`, `lastBackupAt`, `seededRoutines` |
 
 ## Exercise
 `name`, `archived`, `notes`, `tracks {load, reps, duration}`, `loadMode` (`added` | `assisted` | `none`), `bodyweightRelevant`, `unilateral`, `incrementKg`.
@@ -122,7 +122,7 @@ Rest fields exist only when the rest timer was used; rest is never derived from 
 - `workout-snapshots` (separate IndexedDB): `snapshots` (`id` = timestamp, `reason`, `data` = a full backup JSON string, last 7 kept) and `handles` (the remembered viewer file handle).
 
 ## Meta keys
-`bodyweightKg` (latest entry, used as the default for new workouts), `lastBackupAt`, `schemaVersion`. Meta is per-device and is never merged on import.
+`bodyweightKg` (latest entry, used as the default for new workouts), `lastBackupAt`, `schemaVersion`, `seededRoutines` (names of built-in routines already offered on this device; startup adds only built-ins not listed, so deleted or renamed ones stay gone). Meta is per-device and is never merged on import.
 
 ## Workout bodyweight
 `Workout.bodyweightKg` is captured at the start from the latest bodyweight entry (the app asks for one if none exists) and can be changed per session. PRs use this value, never the current one.
