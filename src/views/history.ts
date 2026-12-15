@@ -3,6 +3,7 @@ import { byId, h, mount } from '../dom.ts';
 import { fmtDate, fmtSet } from '../logic.ts';
 import { go } from '../nav.ts';
 import { lineChart } from '../chart.ts';
+import { monthGrid } from '../calendar.ts';
 import { prSummary, sideOnly } from '../pr.ts';
 import { exerciseSessions, live } from '../sessions.ts';
 import { exerciseSeries } from '../stats.ts';
@@ -20,6 +21,33 @@ function tabs(active: 'workouts' | 'exercises'): HTMLElement {
   return h('div', { class: 'segs' }, tab('workouts', 'Workouts'), tab('exercises', 'Exercises'));
 }
 
+let shown = { y: new Date().getFullYear(), m: new Date().getMonth() };
+
+function calendar(list: { id: string; startedAt: number }[], onMove: () => void): HTMLElement {
+  const move = (d: number): void => {
+    const n = new Date(shown.y, shown.m + d, 1);
+    shown = { y: n.getFullYear(), m: n.getMonth() };
+    onMove();
+  };
+  const today = new Date().toDateString();
+  const title = new Date(shown.y, shown.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return h('section', { class: 'card cal' },
+    h('div', { class: 'cal-head' },
+      h('button', { type: 'button', class: 'secondary', 'aria-label': 'Previous month', onclick: () => move(-1) }, '‹'),
+      h('strong', null, title),
+      h('button', { type: 'button', class: 'secondary', 'aria-label': 'Next month', onclick: () => move(1) }, '›')),
+    h('div', { class: 'cal-grid' },
+      ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => h('span', { class: 'cal-dow' }, d)),
+      monthGrid(shown.y, shown.m, list).flat().map((c) => {
+        const cls = `cal-day${c.inMonth ? '' : ' out'}${c.ids.length ? ` on${c.ids.length > 1 ? ' multi' : ''}` : ''}`;
+        const label = `${c.date}${c.ids.length ? `, ${c.ids.length} workout${c.ids.length > 1 ? 's' : ''}` : ''}`;
+        const last = c.ids.at(-1);
+        return last
+          ? h('button', { type: 'button', class: cls, 'aria-label': label, onclick: () => void showWorkout(last, () => go('history')) }, c.day)
+          : h('span', { class: cls, 'aria-label': label, ...(new Date(c.date + 'T00:00').toDateString() === today ? { 'aria-current': 'date' } : {}) }, c.day);
+      })));
+}
+
 export async function showHistory(tab: 'workouts' | 'exercises' = 'workouts'): Promise<void> {
   if (tab === 'exercises') return showExerciseList();
   const [workouts, wes, sets, routines] = await Promise.all([
@@ -35,6 +63,7 @@ export async function showHistory(tab: 'workouts' | 'exercises' = 'workouts'): P
   const list = live(workouts).sort((a, b) => b.startedAt - a.startedAt);
   mount(app(),
     tabs('workouts'),
+    calendar(list, () => void showHistory('workouts')),
     list.length === 0 ? h('p', { class: 'sub' }, 'No workouts yet.') : null,
     h('ul', { class: 'history' }, list.map((w) =>
       h('li', null, h('button', { type: 'button', class: 'secondary block left', onclick: () => void showWorkout(w.id, () => go('history')) },
