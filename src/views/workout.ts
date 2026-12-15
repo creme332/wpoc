@@ -4,6 +4,7 @@ import { type Draft, fmtDate, fmtPrescription, fmtSet, suggestDraft } from '../l
 import { setNavVisible } from '../nav.ts';
 import { type Pr, sessionPrsPerSide } from '../pr.ts';
 import { cancelRest, endRest, startRest } from '../rest.ts';
+import { buildIndex, search as fuzzy } from '../search.ts';
 import { newExercise } from '../seed.ts';
 import { exerciseSessions, live } from '../sessions.ts';
 import { volumeKg } from '../stats.ts';
@@ -470,7 +471,25 @@ async function addExercise(m: Model, ex: Exercise): Promise<void> {
 
 async function showPicker(m: Model): Promise<void> {
   const exercises = live(await db.getAll('exercises')).filter((e) => !e.archived).sort((a, b) => a.name.localeCompare(b.name));
+  const index = buildIndex(exercises, (e) => e.name);
+  const search = h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', autocomplete: 'off' });
+  const list = h('ul', { class: 'picker' });
   const name = h('input', { type: 'text', maxlength: '80', placeholder: 'New exercise name', 'aria-label': 'New exercise name' });
+  const renderList = (): void => {
+    const shown = fuzzy(index, search.value);
+    if (shown.length === 0) return mount(list, h('li', { class: 'sub' }, 'No matching exercises. Create it below.'));
+    mount(list, ...shown.map((e) =>
+      h('li', null, h('button', { type: 'button', class: 'secondary block', onclick: () => void addExercise(m, e) }, e.name))));
+  };
+  search.addEventListener('input', () => {
+    renderList();
+    name.value = search.value.trim();
+  });
+  // Enter adds the best match, so "pull" + Enter is two taps.
+  search.addEventListener('keydown', (ev) => {
+    const top = ev.key === 'Enter' ? fuzzy(index, search.value)[0] : undefined;
+    if (top && search.value.trim()) void addExercise(m, top);
+  });
   const mode = h('select', { 'aria-label': 'Load type' },
     h('option', { value: 'added' }, 'Added weight'),
     h('option', { value: 'assisted' }, 'Assisted'),
@@ -491,8 +510,8 @@ async function showPicker(m: Model): Promise<void> {
       h('button', { type: 'button', class: 'icon', 'aria-label': 'Back', onclick: () => void refresh() }, '‹'),
       h('div', { class: 'bar-title' }, h('strong', null, 'Add exercise')),
     ),
-    h('ul', { class: 'picker' }, exercises.map((e) =>
-      h('li', null, h('button', { type: 'button', class: 'secondary block', onclick: () => void addExercise(m, e) }, e.name)))),
+    search,
+    list,
     h('section', { class: 'card' },
       h('h2', null, 'New exercise'),
       name, mode,
@@ -501,6 +520,9 @@ async function showPicker(m: Model): Promise<void> {
       h('button', { type: 'button', class: 'primary block', onclick: () => void create() }, 'Create and add'),
     ),
   );
+  renderList();
+  window.scrollTo(0, 0);
+  search.focus();
 }
 
 export async function showWorkout(id: Id, onExit: () => void): Promise<void> {
