@@ -11,7 +11,7 @@ await mkdir('dist');
 await copyStatics();
 
 const ctx = await esbuild.context({
-  entryPoints: { app: 'src/main.ts', sw: 'src/sw.ts' },
+  entryPoints: { app: 'src/app/main.ts', sw: 'src/app/sw.ts' },
   outdir: 'dist',
   bundle: true,
   format: 'esm',

@@ -17,7 +17,7 @@ You review code changes for the Workout Log PWA. Read `CLAUDE.md` and every file
 - **Dependencies**: no new runtime dependencies; dev dependencies only and only if justified.
 - **Metric only**: no lb, unit toggle or conversion code.
 - **Data rules**: soft delete only (`deletedAt`), mutations via `db.touch()`, `putMany` for atomic multi-record writes, UUID ids, `updatedAt` maintained; editing a routine never rewrites history (workouts copy the prescription); assistance stored as negative `externalLoadKg`; PRs use total load and working sets only; rest fields only when the timer was used.
-- **Schema changes**: `DB_VERSION`/`SCHEMA_VERSION` bumped, non-destructive `MIGRATIONS[n]`, `src/validate.ts` and tests updated, and `docs/DATA_MODEL.md` updated in the same change.
+- **Schema changes**: `DB_VERSION`/`SCHEMA_VERSION` bumped, non-destructive `MIGRATIONS[n]`, `src/format/validate.ts` and tests updated, and `docs/DATA_MODEL.md` updated in the same change.
 - **Imports of user files** go through `parseBackup` (validate, snapshot, then write).
 - **Viewer mode**: new write paths are guarded and views hide write controls when `db.inViewer()`.
 - **TypeScript**: strict, `import type`, `.ts` extensions in relative imports, erasable syntax only (no enums/namespaces/parameter properties), no `any`, handles `noUncheckedIndexedAccess`.
