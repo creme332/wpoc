@@ -12,6 +12,7 @@ import { showWorkout } from './workout.ts';
 
 const app = (): HTMLElement => byId('app');
 const fmtDay = (t: number): string => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: '2-digit' });
+const fmtStart = (t: number): string => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 function tabs(active: 'workouts' | 'exercises'): HTMLElement {
   const tab = (id: 'workouts' | 'exercises', label: string): HTMLElement =>
@@ -37,7 +38,7 @@ export async function showHistory(tab: 'workouts' | 'exercises' = 'workouts'): P
     list.length === 0 ? h('p', { class: 'sub' }, 'No workouts yet.') : null,
     h('ul', { class: 'history' }, list.map((w) =>
       h('li', null, h('button', { type: 'button', class: 'secondary block left', onclick: () => void showWorkout(w.id, () => go('history')) },
-        h('strong', null, `${fmtDay(w.startedAt)} · ${w.routineId ? (routineName.get(w.routineId) ?? 'Workout') : 'Workout'}`),
+        h('strong', null, `${fmtDay(w.startedAt)} ${fmtStart(w.startedAt)} · ${w.routineId ? (routineName.get(w.routineId) ?? 'Workout') : 'Workout'}`),
         h('span', { class: 'sub' },
           ` ${counts.get(w.id) ?? 0} sets`,
           w.completedAt ? ` · ${fmtClock((w.completedAt - w.startedAt) / 1000)}` : '',
