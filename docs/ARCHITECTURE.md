@@ -18,6 +18,7 @@ TypeScript (strict, ES modules) bundled by esbuild into `dist/app.js` and `dist/
 | `src/units.ts` | kg rounding, number and clock formatting |
 | `src/pr.ts` | `setMetrics`, `prSummary`, `sessionPrs` (PRs on total system load, working sets only) |
 | `src/stats.ts` | `movingAverage`, `volumeKg`, `exerciseSeries` |
+| `src/calendar.ts` | `monthGrid`: Monday-first month grid bucketing workouts by local day (history heatmap) |
 | `src/validate.ts` | Field-by-field validation of backup records |
 | `src/migrate.ts` | `SCHEMA_VERSION`, `migrateStores` (stepwise, non-destructive) |
 | `src/backup.ts` | `serializeBackup`, `parseBackup` (size/version/validation) |
