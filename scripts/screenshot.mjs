@@ -211,8 +211,8 @@ for (let depth = 0; depth < MAX_DEPTH && frontier.length && n < MAX_SCREENS; dep
 
 // ---- 4. Which view source files/functions render a screen, so the reviewer can check coverage.
 const views = {};
-for (const f of readdirSync('src/views')) {
-  const src = readFileSync(join('src/views', f), 'utf8');
+for (const f of readdirSync('src/ui/views')) {
+  const src = readFileSync(join('src/ui/views', f), 'utf8');
   views[f] = [...src.matchAll(/^(?:export )?(?:async )?function (\w+)[^{]*\{(?:(?!^\}).)*?mount\(\s*(?:app|byId\('app'\))/gms)].map((m) => m[1]);
 }
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify({ screens: manifest, viewFunctions: views, maxScreensReached: n >= MAX_SCREENS }, null, 2));

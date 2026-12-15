@@ -9,36 +9,57 @@
 ## Stack
 TypeScript (strict, ES modules) bundled by esbuild into `dist/app.js` and `dist/sw.js`. No UI framework; views build DOM through a small `h()` helper. Static hosting only.
 
-## Modules
-**Pure (unit tested, no DOM/IndexedDB):**
+## Layers
+Layered architecture with a functional core and an imperative shell. A layer may import only from layers below it; ESLint (`no-restricted-imports` in `eslint.config.mjs`) fails the build otherwise.
+
+```
+app  >  ui  >  services  >  storage  >  format  >  domain
+```
+`ui/` may also read `storage/db` directly (views do today); no repository facade. Only `ui/` and `app/` touch our DOM helpers. Only `storage/` opens IndexedDB.
+
+**`src/domain/` (pure, unit tested):** the workout model and rules.
 | File | Role |
 |---|---|
-| `src/types.ts` | Data model types, `Stores`, `STORE_NAMES` |
-| `src/logic.ts` | Total load, draft pre-fill (`suggestDraft`), set/prescription formatting |
-| `src/units.ts` | kg rounding, number and clock formatting |
-| `src/pr.ts` | `setMetrics`, `prSummary`, `sessionPrs` (PRs on total system load, working sets only) |
-| `src/stats.ts` | `movingAverage`, `volumeKg`, `exerciseSeries` |
-| `src/calendar.ts` | `monthGrid`: Monday-first month grid bucketing workouts by local day (history heatmap) |
-| `src/validate.ts` | Field-by-field validation of backup records |
-| `src/migrate.ts` | `SCHEMA_VERSION`, `migrateStores` (stepwise, non-destructive) |
-| `src/backup.ts` | `serializeBackup`, `parseBackup` (size/version/validation) |
-| `src/merge.ts` | `mergeStores` (last-writer-wins by `updatedAt`) |
-| `src/csv.ts` | `setsCsv`, `bodyweightCsv` (joins bodyweight and total load, formula-safe) |
+| `types.ts` | Data model types, `Stores`, `STORE_NAMES`, `Write` |
+| `logic.ts` | Total load, draft pre-fill (`suggestDraft`), set/prescription formatting |
+| `units.ts` | kg rounding, number and clock formatting |
+| `pr.ts` | `setMetrics`, `prSummary`, `sessionPrs` (PRs on total system load, working sets only) |
+| `stats.ts` | `movingAverage`, `volumeKg`, `exerciseSeries` |
+| `calendar.ts` | `monthGrid`: Monday-first month grid bucketing workouts by local day (history heatmap) |
+| `search.ts` | Exercise picker search |
+| `defaults.ts` | Default exercises and routines |
 
-**Storage and services:**
+**`src/format/` (pure, unit tested):** backup file format and import rules.
 | File | Role |
 |---|---|
-| `src/db.ts` | IndexedDB wrapper: reads, atomic `putMany`, `replaceAll`, `readAll`, meta, and **viewer mode** (in-memory reads, writes refused) |
-| `src/snapshots.ts` | Rolling snapshots in a separate DB (`workout-snapshots`), viewer file handle |
-| `src/importer.ts` | Read + validate a file, snapshot, then merge or replace |
-| `src/export.ts` | Backup/CSV delivery (share sheet on touch devices, download otherwise) |
-| `src/sessions.ts` | Load an exercise's completed sessions; current bodyweight |
-| `src/bodyweight.ts` | Save/delete bodyweight entries |
-| `src/viewer.ts` | Open a backup read-only; refresh the remembered file |
-| `src/rest.ts` | Rest timer bar; writes rest end only when the timer ran |
-| `src/seed.ts` | First-run exercises and routine; `newExercise` |
+| `validate.ts` | Field-by-field validation of backup records |
+| `migrate.ts` | `SCHEMA_VERSION`, `migrateStores` (stepwise, non-destructive) |
+| `backup.ts` | `serializeBackup`, `parseBackup` (size/version/validation) |
+| `merge.ts` | `mergeStores` (last-writer-wins by `updatedAt`) |
+| `csv.ts` | `setsCsv`, `bodyweightCsv` (joins bodyweight and total load, formula-safe) |
 
-**UI:** `src/dom.ts` (`h()`, `mount()`, `snack()`), `src/nav.ts` (bottom tabs), `src/chart.ts` (SVG line chart), `src/main.ts` (boot, service-worker update flow), `src/sw.ts`, and `src/views/`: `home` (Train), `workout`, `routines` (+ exercise library), `history` (+ exercise detail), `body`, `settings` (Data).
+**`src/storage/` (adapters):**
+| File | Role |
+|---|---|
+| `db.ts` | IndexedDB wrapper: reads, atomic `putMany`, `replaceAll`, `readAll`, meta, and **viewer mode** (in-memory reads, writes refused) |
+| `snapshots.ts` | Rolling snapshots in a separate DB (`workout-snapshots`), viewer file handle |
+
+**`src/services/` (use-cases):**
+| File | Role |
+|---|---|
+| `importer.ts` | Read + validate a file, snapshot, then merge or replace |
+| `export.ts` | Backup/CSV delivery (share sheet on touch devices, download otherwise) |
+| `sessions.ts` | Load an exercise's completed sessions; current bodyweight |
+| `bodyweight.ts` | Save/delete bodyweight entries |
+| `viewer.ts` | Open a backup read-only; refresh the remembered file; `onViewerChange` observer (the UI shell reacts, the service never touches nav) |
+| `seed.ts` | First-run exercises and routine; `newExercise` |
+| `upgrade.ts` | Boot-time schema check and migration |
+
+**`src/ui/`:** `dom.ts` (`h()`, `mount()`, `snack()`), `nav.ts` (bottom tabs), `chart.ts` (SVG line chart), `rest.ts` (rest timer bar; writes rest end only when the timer ran), and `views/`: `home` (Train), `workout`, `routines` (+ exercise library), `history` (+ exercise detail), `body`, `settings` (Data).
+
+**`src/app/`:** `main.ts` (boot, service-worker update flow, viewer-mode nav wiring), `sw.ts`.
+
+Tests mirror the layers: `test/domain/`, `test/format/`.
 
 ## Key flows
 - **Start workout:** creates a `Workout` and copies each `RoutineExercise` (or a previous workout's exercises) into `WorkoutExercise` rows in one transaction. Bodyweight comes from your latest entry; the app asks for it first if none exists (no silent default).

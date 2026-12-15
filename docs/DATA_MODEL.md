@@ -1,6 +1,6 @@
 # Data model
 
-IndexedDB database `workout`, version 1. Types live in `src/types.ts`. Every record (except `meta`) has a UUID `id`, `updatedAt` (ms) and optional `deletedAt` (soft delete). All weights are kg, all durations seconds.
+IndexedDB database `workout`, version 1. Types live in `src/domain/types.ts`. Every record (except `meta`) has a UUID `id`, `updatedAt` (ms) and optional `deletedAt` (soft delete). All weights are kg, all durations seconds.
 
 ## Diagram
 Relationships are by id only (no enforced foreign keys). `WorkoutExercise` is a copy of `RoutineExercise` taken at workout start, so `Workout.routineId` is informational and routine edits never rewrite history. Every entity also has `id`, `updatedAt` and optional `deletedAt` (omitted below for brevity).

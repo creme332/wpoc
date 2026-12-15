@@ -1,6 +1,23 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
+function layerRules(forbidden) {
+  return Object.entries(forbidden).map(([layer, above]) => ({
+    files: [`src/${layer}/**/*.ts`],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: above.map((a) => ({
+            regex: `(^|/)${a}/`,
+            message: `'${layer}' must not import from the higher layer '${a}'.`,
+          })),
+        },
+      ],
+    },
+  }));
+}
+
 export default tseslint.config(
   { ignores: ['dist', 'node_modules'] },
   js.configs.recommended,
@@ -22,6 +39,15 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true, varsIgnorePattern: '^_', argsIgnorePattern: '^_' }],
     },
   },
+  // Layering: a layer may import only from layers below it.
+  // app > ui > services > storage > format > domain
+  ...layerRules({
+    domain: ['format', 'storage', 'services', 'ui', 'app'],
+    format: ['storage', 'services', 'ui', 'app'],
+    storage: ['services', 'ui', 'app'],
+    services: ['ui', 'app'],
+    ui: ['app'],
+  }),
   {
     files: ['test/**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },

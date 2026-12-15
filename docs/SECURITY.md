@@ -8,12 +8,12 @@ Personal training and bodyweight data. It is health-adjacent and private, so the
 - Content-Security-Policy (meta tag): `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. `connect-src 'none'` makes the browser block any network request the app code might make, so "no network" is enforced, not just intended.
 - No third-party scripts, fonts or CDNs. Zero runtime dependencies.
 - No credentials or tokens are stored anywhere.
-- User text is rendered only via text nodes / `textContent` (`h()` in `src/dom.ts`). ESLint forbids `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval` and `new Function`.
+- User text is rendered only via text nodes / `textContent` (`h()` in `src/ui/dom.ts`). ESLint forbids `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval` and `new Function`.
 - Inline `style` attributes are not used (CSP `style-src 'self'`); the chart is styled through CSS classes.
 - The service worker only caches the app shell, uses a versioned cache, and updates only when you tap "Reload", so new code never replaces a running workout.
 
 ## Untrusted input: backup files
-Imports are treated as hostile until validated (`src/backup.ts`, `src/validate.ts`):
+Imports are treated as hostile until validated (`src/format/backup.ts`, `src/format/validate.ts`):
 - size cap (25 MB) and record cap (200,000);
 - must be valid JSON with `app: "workout-poc"` and a known `schemaVersion` (newer versions are refused, older ones are migrated);
 - every record is checked field by field (types, enums, ranges, string lengths, unique ids);
