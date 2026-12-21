@@ -15,7 +15,8 @@ export async function deliverFile(name: string, mime: string, text: string): Pro
       return true;
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return false;
-      throw e;
+      // Fall through to a download. Chrome on Android rejects .json with NotAllowedError even though
+      // canShare() said yes, and a second share from one tap (CSV export) is refused as well.
     }
   }
   const url = URL.createObjectURL(file);
