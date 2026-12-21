@@ -5,11 +5,6 @@
 
 # Workout Updates
 
-- [ ] New exercise: Standing leg extension with resistance bands
-- [x] Remove overhead trice extension with rings exercise from Back & triceops routine
-- [ ] New exercise: add elevated diamond push up 
-- [ ] 
-
 # Other
 
 - [ ] review unit tests

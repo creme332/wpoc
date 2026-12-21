@@ -40,6 +40,7 @@ const EX = {
   'Pull-up': { mode: 'added', bw: true },
   'Ring rows': { mode: 'added', bw: true },
   'Archer push-up': { mode: 'added', bw: true },
+  'Elevated diamond push-up': { mode: 'added', bw: true },
   'Ring dip': { mode: 'added', bw: true },
   'Overhead tricep extension (rings)': { mode: 'none', bw: false },
   'Overhead tricep extension': { mode: 'added', bw: false },
@@ -86,7 +87,7 @@ export interface RoutineDef {
 export const ROUTINES: RoutineDef[] = [
   {
     name: 'Back + Triceps',
-    version: 2,
+    version: 3,
     removed: ['Overhead tricep extension (rings)'],
     notes: '',
     rows: [
@@ -98,6 +99,7 @@ export const ROUTINES: RoutineDef[] = [
       ['Ring face pull', 3, 12, 20, undefined, 60],
       ['Overhead tricep extension', 2, 6, 10, 5, 90],
       ['Kickbacks', 2, 12, 15, 5, 60],
+      ['Elevated diamond push-up', 2, 8, 15, undefined, 90],
     ],
   },
   {
