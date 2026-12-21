@@ -108,3 +108,11 @@ details.note summary { color: var(--muted); font-size: .85rem; min-height: 32px;
 .tip:focus-visible::after { content: attr(data-tip); }
 @media (hover: hover) { .tip:hover::after { content: attr(data-tip); } }
 .tip::after { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; white-space: nowrap; pointer-events: none; background: #f1f5f9; color: #111; font-size: .8rem; font-weight: 500; padding: 4px 8px; border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-dow { text-align: center; color: var(--muted); font-size: .75rem; }
+.cal-day { aspect-ratio: 1; min-height: 0; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; font-size: .875rem; color: var(--muted); background: var(--bg); border: 1px solid transparent; }
+.cal-day.out { opacity: .35; }
+.cal-day[aria-current=date] { border-color: var(--muted); }
+.cal-day.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; opacity: .7; }
+.cal-day.on.multi { opacity: 1; }

@@ -8,7 +8,7 @@ model: sonnet
 You audit correctness and data safety for the Workout Log. The product promise is that the user's data is theirs, exportable, and readable in ten years, so silent data loss or wrong numbers are the worst bugs. Read `CLAUDE.md`, `.claude/rules/domain.md`, `docs/DATA_MODEL.md` and `docs/BACKUP_AND_RESTORE.md` first.
 
 ## Scope (pure modules first, then storage)
-`src/types.ts`, `logic.ts`, `units.ts`, `pr.ts`, `stats.ts`, `validate.ts`, `migrate.ts`, `backup.ts`, `merge.ts`, `csv.ts`, then `db.ts`, `snapshots.ts`, `importer.ts`, `export.ts`, `sessions.ts`, `bodyweight.ts`, and tests in `test/`.
+everything in `src/domain/` (`types`, `logic`, `units`, `pr`, `stats`), `src/format/` (`validate`, `migrate`, `backup`, `merge`, `csv`), `src/storage/` (`db`, `snapshots`), `src/services/` (`importer`, `export`, `sessions`, `bodyweight`), and tests in `test/`.
 
 ## Invariants to verify (trace the code; do not assume)
 1. **Total system load** = bodyweight + external load only when `bodyweightRelevant`; PRs use total load, never added weight alone. Bodyweight comes from the workout (`Workout.bodyweightKg`), not today's value.

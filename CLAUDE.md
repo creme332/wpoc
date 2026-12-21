@@ -14,10 +14,15 @@ Status: all plan phases are implemented but unproven in real gym use. Keep UI ch
 Run typecheck and tests before declaring work done.
 
 ## Layout
-- Pure, unit-tested (no DOM/IndexedDB): `types`, `logic`, `units`, `pr` (PRs), `stats`, `validate`, `migrate`, `backup` (parse/serialize), `merge`, `csv`
-- Storage/services: `db` (wrapper + read-only viewer mode), `snapshots` (separate DB), `importer`, `export`, `sessions`, `bodyweight`, `viewer`, `rest`, `seed`
-- UI: `dom` (`h()`), `nav`, `chart`, `main`, `sw`, `views/{home,workout,routines,history,body,settings}.ts`
-- `test/` unit tests, `docs/` architecture, data model, backup, security, plan, critique
+Layered; a layer imports only from layers below it (ESLint `no-restricted-imports` enforces it). `src/` top to bottom:
+- `app/`: composition root (`main`, `sw`); wires views and the viewer-mode observer
+- `ui/`: `dom` (`h()`), `nav`, `chart`, `rest` (timer bar), `views/{home,workout,routines,history,body,settings}.ts`
+- `services/`: use-cases: `importer`, `export`, `sessions`, `bodyweight`, `viewer`, `seed`, `upgrade`
+- `storage/`: IndexedDB adapters: `db` (wrapper + read-only viewer mode), `snapshots` (separate DB)
+- `format/` (pure): `validate`, `migrate`, `backup` (parse/serialize), `merge`, `csv`
+- `domain/` (pure): `types`, `logic`, `units`, `pr` (PRs), `stats`, `calendar`, `search`, `defaults`
+- `ui/` may read `storage/db` directly; nothing below `ui/` may touch the DOM
+- `test/` unit tests (mirrors `src/`: `test/domain`, `test/format`), `docs/` architecture, data model, backup, security, plan, critique
 - See `docs/ARCHITECTURE.md` for details
 
 ## Rules (details in `.claude/rules/`)
@@ -33,14 +38,16 @@ Run typecheck and tests before declaring work done.
 - A workout copies the routine prescription into `WorkoutExercise` at start; editing a routine must never rewrite history.
 - Assistance is a **negative** `externalLoadKg`; the UI shows it as a positive "Assistance" value.
 - Total system load = bodyweight + external load (when `bodyweightRelevant`). PRs use total load, never added weight alone. Count working sets only, not warm-ups.
+- Editing a built-in routine in `src/domain/defaults.ts`: bump its `version` and list dropped exercises in `removed` (keep them in `EX`), so existing installs are offered the change.
 - Rest data (`restStartedAt`/`restEndedAt`) is stored only when the timer was actually used. Never derive "rest" from set timestamps.
-- Schema changes: bump `DB_VERSION` (IndexedDB structure) and/or `SCHEMA_VERSION` in `src/migrate.ts`, add a `MIGRATIONS[n]` step (never delete data), and update `src/validate.ts` plus tests.
+- Schema changes: bump `DB_VERSION` (IndexedDB structure) and/or `SCHEMA_VERSION` in `src/format/migrate.ts`, add a `MIGRATIONS[n]` step (never delete data), and update `src/format/validate.ts` plus tests.
 - Anything that reads user files must go through `parseBackup` (validate first, write after, snapshot before).
 - In viewer mode every write throws; views must hide write controls when `db.inViewer()`.
 
 ## Agents (`.claude/agents/`)
 - `ui-reviewer`: phone UI/UX review as designer + calisthenics athlete; runs `npm run shots` (Playwright devDependency; crawls the app and screenshots every reachable screen automatically, writes `.claude/screenshots/` + `manifest.json`; no per-screen upkeep)
 - `code-reviewer`: diff review against these rules; `data-domain-auditor`: PR/load/backup/migration invariants; `docs-sync-checker`: docs vs code drift
+- `routine-coach`: reviews the default routines in `src/domain/defaults.ts` as a strength coach (volume, balance, recovery, order); reads no personal training data
 - All are report-only. `npm run shots` needs `npx playwright install chromium` once.
 
 ## Scope discipline

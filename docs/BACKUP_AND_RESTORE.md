@@ -6,7 +6,7 @@ The app stores data in the browser's IndexedDB. Clearing site data, removing the
 
 ## Making a backup
 Data tab, **Export backup (JSON)** (also on the Train screen).
-- Phone: opens the share sheet; save to Google Drive, Files, email, etc.
+- Phone: opens the share sheet; save to Google Drive, Files, email, etc. If the browser refuses to share the file (Chrome on Android does not allow `.json`), it is saved to Downloads instead.
 - Desktop: downloads `workout-backup-YYYY-MM-DD.json`.
 
 The app shows the last backup date and turns amber after 7 days without one. Keep several dated files; each is a restore point. Putting the backup folder in Drive/Syncthing, or under git, gives you version history for free.
