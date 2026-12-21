@@ -4,6 +4,8 @@ A minimalist, local-first PWA for logging weighted calisthenics. Your data lives
 
 > A brutally fast weighted-calisthenics log that you own, can export, and can still read in ten years.
 
+[▶ Watch the demo](demo.gif)
+
 ## Features
 **Logging (the core)**
 - One-tap set logging with pre-filled values and large +/- steppers; undo; tap a set to edit it
