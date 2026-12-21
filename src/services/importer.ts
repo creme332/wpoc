@@ -24,6 +24,7 @@ export async function applyImport(incoming: Stores, mode: ImportMode): Promise<I
   await takeSnapshot(`before ${mode} import`);
   if (mode === 'replace') {
     await db.replaceAll(incoming);
+    await db.setMeta('routineVersions', {}); // the file's routines may predate the ones handled on this device
     const latest = [...incoming.bodyweight].filter((b) => b.deletedAt === undefined).sort((a, b) => b.date.localeCompare(a.date))[0];
     if (latest) await db.setMeta('bodyweightKg', latest.kg);
     return { mode, added: countRecords(incoming), updated: 0, skipped: 0 };

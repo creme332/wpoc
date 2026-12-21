@@ -38,6 +38,7 @@ Layered; a layer imports only from layers below it (ESLint `no-restricted-import
 - A workout copies the routine prescription into `WorkoutExercise` at start; editing a routine must never rewrite history.
 - Assistance is a **negative** `externalLoadKg`; the UI shows it as a positive "Assistance" value.
 - Total system load = bodyweight + external load (when `bodyweightRelevant`). PRs use total load, never added weight alone. Count working sets only, not warm-ups.
+- Editing a built-in routine in `src/domain/defaults.ts`: bump its `version` and list dropped exercises in `removed` (keep them in `EX`), so existing installs are offered the change.
 - Rest data (`restStartedAt`/`restEndedAt`) is stored only when the timer was actually used. Never derive "rest" from set timestamps.
 - Schema changes: bump `DB_VERSION` (IndexedDB structure) and/or `SCHEMA_VERSION` in `src/format/migrate.ts`, add a `MIGRATIONS[n]` step (never delete data), and update `src/format/validate.ts` plus tests.
 - Anything that reads user files must go through `parseBackup` (validate first, write after, snapshot before).
