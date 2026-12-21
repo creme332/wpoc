@@ -46,6 +46,7 @@ Layered; a layer imports only from layers below it (ESLint `no-restricted-import
 ## Agents (`.claude/agents/`)
 - `ui-reviewer`: phone UI/UX review as designer + calisthenics athlete; runs `npm run shots` (Playwright devDependency; crawls the app and screenshots every reachable screen automatically, writes `.claude/screenshots/` + `manifest.json`; no per-screen upkeep)
 - `code-reviewer`: diff review against these rules; `data-domain-auditor`: PR/load/backup/migration invariants; `docs-sync-checker`: docs vs code drift
+- `routine-coach`: reviews the default routines in `src/domain/defaults.ts` as a strength coach (volume, balance, recovery, order); reads no personal training data
 - All are report-only. `npm run shots` needs `npx playwright install chromium` once.
 
 ## Scope discipline
