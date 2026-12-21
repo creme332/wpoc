@@ -7,6 +7,8 @@ import { go } from '../nav.ts';
 import { currentBodyweightKg, live } from '../../services/sessions.ts';
 import type { Workout, WorkoutExercise } from '../../domain/types.ts';
 import { exitViewer } from '../../services/viewer.ts';
+import { pendingRoutineUpdates } from '../../services/routine-updates.ts';
+import { showRoutineUpdates } from './routine-updates.ts';
 import { showWorkout } from './workout.ts';
 
 export interface StartOpts {
@@ -109,8 +111,19 @@ export async function showHome(): Promise<void> {
       ));
   }
 
+  // A failure here must not stop the user from starting a workout.
+  const updates = current ? [] : await pendingRoutineUpdates().catch((e) => {
+    snack(`Could not check routine updates: ${String(e)}`);
+    return [];
+  });
+
   mount(app,
     backupBanner,
+    updates.length > 0
+      ? h('section', { class: 'banner' },
+          h('p', null, `Routine updates: ${updates.map((u) => u.name).join(', ')}`),
+          h('button', { type: 'button', class: 'secondary', onclick: () => void showRoutineUpdates() }, 'Review'))
+      : null,
     current
       ? h('button', { type: 'button', class: 'primary block big', onclick: () => void showWorkout(current.id, () => go('train')) }, 'Resume workout')
       : [

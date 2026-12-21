@@ -53,4 +53,4 @@ Do not look for or read personal training data (backup or export files).
 4. **Keep**: what works and should not change.
 5. **Week order and session length**: suggested order and estimated minutes per routine.
 6. **Assumptions and questions**: at most 5 questions whose answers would change your advice.
-7. End with this reminder: editing an existing routine in `defaults.ts` affects new installs only; on a device that already has the routines, make the change in the app's routine editor.
+7. End with this reminder: when applying changes in `defaults.ts`, bump the routine's `version` and list dropped exercises in its `removed` (keep them in `EX`). Installed apps then offer the update on the Train tab; the user's own target weights are kept.

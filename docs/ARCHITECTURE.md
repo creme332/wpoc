@@ -27,7 +27,8 @@ app  >  ui  >  services  >  storage  >  format  >  domain
 | `stats.ts` | `movingAverage`, `volumeKg`, `exerciseSeries` |
 | `calendar.ts` | `monthGrid`: Monday-first month grid bucketing workouts by local day (history heatmap) |
 | `search.ts` | Exercise picker search |
-| `defaults.ts` | Default exercises and routines |
+| `defaults.ts` | Default exercises and routines, each routine with a `version` |
+| `routine-update.ts` | `planRoutineUpdate`: change list and writes to bring a stored routine up to the shipped version |
 
 **`src/format/` (pure, unit tested):** backup file format and import rules.
 | File | Role |
@@ -53,9 +54,10 @@ app  >  ui  >  services  >  storage  >  format  >  domain
 | `bodyweight.ts` | Save/delete bodyweight entries |
 | `viewer.ts` | Open a backup read-only; refresh the remembered file; `onViewerChange` observer (the UI shell reacts, the service never touches nav) |
 | `seed.ts` | First-run exercises and routine; `newExercise` |
+| `routine-updates.ts` | Pending built-in routine updates; apply (snapshot first) or decline |
 | `upgrade.ts` | Boot-time schema check and migration |
 
-**`src/ui/`:** `dom.ts` (`h()`, `mount()`, `snack()`), `nav.ts` (bottom tabs), `chart.ts` (SVG line chart), `rest.ts` (rest timer bar; writes rest end only when the timer ran), and `views/`: `home` (Train), `workout`, `routines` (+ exercise library), `history` (+ exercise detail), `body`, `settings` (Data).
+**`src/ui/`:** `dom.ts` (`h()`, `mount()`, `snack()`), `nav.ts` (bottom tabs), `chart.ts` (SVG line chart), `rest.ts` (rest timer bar; writes rest end only when the timer ran), and `views/`: `home` (Train), `workout`, `routines` (+ exercise library), `routine-updates` (review shipped routine changes), `history` (+ exercise detail), `body`, `settings` (Data).
 
 **`src/app/`:** `main.ts` (boot, service-worker update flow, viewer-mode nav wiring), `sw.ts`.
 
@@ -68,6 +70,7 @@ Tests mirror the layers: `test/domain/`, `test/format/`.
 - **Finish:** marks the workout completed; the summary compares each exercise with earlier sessions to award PRs (no PRs on the first session of an exercise).
 - **Import:** validate whole file, snapshot, then merge (newest `updatedAt` wins, no duplicates) or atomically replace.
 - **Viewer mode:** `db.setViewer(stores)` swaps reads to the parsed backup and makes every write throw; nav is limited to History/Body/Data.
+- **Routine updates:** when a built-in routine's `version` is newer than the one handled on this device, Train offers a review. Apply keeps the user's target weights, notes and own exercises; past workouts are untouched.
 - **Updates:** a new service worker waits; the app shows "Update available" and only swaps when you tap Reload.
 
 ## Branching and deploys

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDefaults, DEFAULT_ROUTINE_NAMES, LEGACY_SEEDED } from '../../src/domain/defaults.ts';
+import { buildDefaults, defaultExercise, DEFAULT_ROUTINE_NAMES, LEGACY_SEEDED, ROUTINES } from '../../src/domain/defaults.ts';
 
 let n = 0;
 const d = buildDefaults(() => `id-${n++}`, 1);
@@ -43,7 +43,7 @@ test('modelling: assisted, unilateral, wall sit', () => {
   assert.equal(by('Front split')?.unilateral, true);
   assert.deepEqual(by('Middle split')?.tracks, { load: false, reps: false, duration: true });
   assert.deepEqual(by('Skin the cat')?.tracks, { load: false, reps: true, duration: true });
-  assert.deepEqual(by('Wall sit')?.tracks, { load: true, reps: false, duration: true });
+  assert.deepEqual(defaultExercise('Wall sit', 'w', 1).tracks, { load: true, reps: false, duration: true });
 });
 
 test('top-up: legacy installs only get Flexibility, reusing existing exercises', () => {
@@ -60,4 +60,14 @@ test('top-up: legacy installs only get Flexibility, reusing existing exercises',
 test('top-up: nothing when everything was offered', () => {
   const t = buildDefaults(() => 'x', 2, { skipRoutines: DEFAULT_ROUTINE_NAMES });
   assert.equal(t.routines.length + t.exercises.length + t.routineExercises.length, 0);
+});
+
+test('retired exercises are not in the routine that retired them', () => {
+  for (const r of ROUTINES) {
+    const names = r.rows.map(([name]) => name);
+    for (const name of r.removed ?? []) assert.ok(!names.includes(name), `${r.name}: ${name}`);
+  }
+  const leg = ROUTINES.find((r) => r.name === 'Leg');
+  assert.ok(leg?.rows.some(([name]) => name === 'Single-leg RDL'));
+  assert.equal(d.exercises.find((e) => e.name === 'Single-leg RDL')?.unilateral, true);
 });
